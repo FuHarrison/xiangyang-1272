@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#221913">
+<link rel="icon" href="data:,">
+<title>襄陽 · 咸淳八年</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#231c18;color:#fdf0d4;font-family:"Microsoft JhengHei",sans-serif;overflow:hidden}
+canvas{display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+nav,#restore{position:fixed;bottom:22px;right:24px;padding:5px;background:#191613b8;backdrop-filter:blur(14px);border:1px solid #ffdfad4d;border-radius:10px;display:flex;align-items:center}
+button{background:none;color:inherit;border:none;font:inherit;font-size:14px;letter-spacing:.08em;cursor:pointer;padding:10px 14px;border-radius:6px;display:flex;align-items:center;gap:9px}
+button:hover,button:focus-visible,button[aria-pressed=true]{background:#f5daac30;color:#ffdd9f}button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+[hidden]{display:none!important}#restore{padding:11px;opacity:0;transition:opacity .25s}#restore:hover,#restore:focus-visible{opacity:1}
+@media(pointer:coarse){#restore{opacity:.45}}
+#hint{position:fixed;bottom:37px;left:30px;font-size:13px;letter-spacing:.1em;text-shadow:0 1px 4px #000,0 0 9px #000;transition:opacity 1s;pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:20px;background:radial-gradient(ellipse at 50% 90%,#563621,#181613 80%);letter-spacing:.24em}
+#load b{font:32px serif;letter-spacing:.25em}#load small{color:#e6bf8b}
+@media(max-width:760px){#hint{bottom:84px;left:18px}nav{bottom:15px;right:14px}button{padding:9px;font-size:12px;gap:4px}}
+</style>
+</head><body>
+<main></main>
+<div id="hint" hidden>拖曳環視　·　W A S D 漫遊　·　H 隱藏介面</div>
+<nav hidden aria-label="漫遊控制">
+<button id="tour" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></svg><span>電影導覽 · 15 秒</span></button>
+<button id="home" title="回到開場視角（R）"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>回到開場</button>
+<button id="hide" title="隱藏介面（H）" aria-label="隱藏介面"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 5Q16 3 22 12l-3 4M5 7l-3 5q7 11 15 6M10 10a3 3 0 0 0 4 4"/></svg></button>
+</nav>
+<button id="restore" aria-label="顯示介面" hidden><svg viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0"/><circle cx="12" cy="12" r="3"/></svg></button>
+<div id="load"><b>襄陽 · 咸淳八年</b><small>載入街景中</small></div>
+<script type="module" src="/src/scene.js"></script></body></html>
