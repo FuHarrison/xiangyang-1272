@@ -86,7 +86,26 @@ export const ssao=/* glsl */`
   vec3 slope(vec3 a,vec3 b){
     return abs(a.z)<abs(b.z)?a:b;
   }
-  float ao(vec2 uv){
+  uniform mat4 eyeWorld;
+  uniform vec3 toSun;
+  // Short screen-space shadow rays complement the 2048 sun map at contact.
+  float contact(vec3 p,vec3 n){
+    vec3 light=transpose(mat3(eyeWorld))*toSun;
+    if(-p.z>12. || dot(n,light)<.025)return 1.;
+    float shade=0.;
+    for(int i=1;i<=6;i++){
+      float span=.005*float(i*i);
+      vec3 q=p+n*(.0035-.0005*p.z)+light*span;
+      vec2 uv=.5-.5*q.xy/(q.z*viewScale);
+      if(any(greaterThan(abs(uv-.5),vec2(.497))))break;
+      float diff=eyePoint(uv).z-q.z;
+      float hit=smoothstep(.003,.012,diff)*(1.-smoothstep(.028,.086,diff));
+      shade=max(shade,hit*(1.-span*4.));
+    }
+    return 1.-.28*shade*(1.-smoothstep(6.,12.,-p.z));
+  }
+  float ao(vec2 uv,out vec3 bounce){
+    bounce=vec3(0.);
     vec2 pixel=1./size;
     uv=(floor(uv*size)+.5)*pixel;
     vec3 p=eyePoint(uv);
@@ -106,7 +125,14 @@ export const ssao=/* glsl */`
       float len2=max(1e-7,dot(delta,delta));
       float horizon=(dot(n,delta)-(.0016+.00019*z))*inversesqrt(len2);
       float fade=max(0.,1.-len2/(radius*radius));
-      occ+=max(0.,horizon-.076)*fade*fade;
+      float weight=max(0.,horizon-.076)*fade*fade;
+      occ+=weight;
+      // Gather radiance only from nearby faces above the local horizon.
+      // Clip direct emitters to keep the diffuse return below bloom.
+      if(i%4==3){
+        vec3 incoming=textureLod(source,uv+offset*pixel,0.).rgb;
+        bounce+=min(incoming,vec3(.62))*weight*.24;
+      }
     }
-    return max(.43,exp(-.245*occ));
+    return max(.39,exp(-.265*occ)*contact(p,n));
   }`

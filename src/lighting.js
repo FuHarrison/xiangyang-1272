@@ -1,5 +1,6 @@
 import {wind,windGLSL} from './wind.js'
 import * as T from 'three'
+import {optics} from './cinema.js'
 import { ssao } from './occlusion.js'
 import { noise } from './shaders.js'
 import { V } from './geometry.js'
@@ -127,11 +128,11 @@ export function reflections(){
 }
 // Gate the low-resolution bloom by both hue and radiance, leaving the
 // shadowed window lattice crisp. Apply ACES only after linear accumulation.
-export function finish(renderer,scene,camera,sunlight){
+export function finish(renderer,scene,camera,sunlight,impacts,focus){
   const hdr=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,samples:4})
   hdr.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType)
   const blur=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false})
-  const air=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,format:T.RGFormat,depthBuffer:false})
+  const air=new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,format:T.RGBAFormat,depthBuffer:false})
   const shadowDepth={value:null},radiance={value:1}
   const flat=new T.OrthographicCamera(-1,1,1,-1,0,2)
   const quad=new T.PlaneGeometry(2,2)
@@ -140,7 +141,7 @@ export function finish(renderer,scene,camera,sunlight){
   const viewScale=new T.Vector2(),clipPlanes=new T.Vector2(camera.near,camera.far)
   function pass(fragmentShader){
     return new T.Mesh(quad,new T.ShaderMaterial({
-      uniforms:{...wind.uniforms,hotAir:{value:hotAir},shadowDepth,radiance,eyeWorld:{value:camera.matrixWorld},toSun:{value:sun},
+      uniforms:{...wind.uniforms,focus:{value:focus},impacts,hotAir:{value:hotAir},shadowDepth,radiance,eyeWorld:{value:camera.matrixWorld},toSun:{value:sun},
         shadowSpace:{value:sunlight.shadow.matrix},airLight:{value:air.texture},viewScale:{value:viewScale},clipPlanes:{value:clipPlanes},
         depthMap:{value:hdr.depthTexture},source:{value:hdr.texture},glow:{value:blur.texture},sunUv:{value:sunUv},size:{value:screen}},
       vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -157,11 +158,16 @@ export function finish(renderer,scene,camera,sunlight){
        vec3 c=texture2D(source,st+vec2(cos(a),sin(a))*sqrt(float(i))*3./size).rgb;
        sum+=min(c,vec3(4.))*smoothstep(1.45,2.9,c.r)*smoothstep(1.7,2.5,c.r/(c.g+.02));
      }
-     gl_FragColor=vec4(sum/8.,ao(st));
+     // The AO factor remains local. Diffuse colour can spread softly.
+     vec3 bounce;
+     float shade=ao(st,bounce);
+     gl_FragColor=vec4(sum/8.+bounce,shade);
    }`)
   // Integrate single scattering in the same light frustum used by the
   // animated shadow casters. A stable pixel jitter avoids crawling bands.
   const shafts=pass(`
+    ${windGLSL}
+    ${noise}
     uniform highp sampler2DShadow shadowDepth;
     uniform sampler2D depthMap;
     uniform mat4 eyeWorld,shadowSpace;
@@ -188,9 +194,25 @@ export function finish(renderer,scene,camera,sunlight){
         lit+=density*edge*texture(shadowDepth,s)*(1.-.38*f);
       }
       float mu=max(0.,dot(ray,toSun));
-      float phase=.00035+.0067*pow(mu,8.)+.0103*pow(mu,65.);
+      float phase=.00035+.0078*pow(mu,8.)+.0109*pow(mu,65.);
       float integral=lit*reach*(1./float(steps))*radiance*phase;
-      gl_FragColor=vec4(integral,min(40.,z),0.,1.);
+      // Integrate a shallow layer over the damp street. Work at one third
+      // resolution and share the bilateral reconstruction with the shafts.
+      float haze=0.;
+      vec2 drift=windFrame.xy*windFrame.w*.28;
+      for(int j=0;j<7;j++){
+        float f=(float(j)+jitter)/7.;
+        vec3 p=eye+ray*(f*reach);
+        float layer=(1.-smoothstep(.17,2.65,p.y))*smoothstep(-.12,.17,p.y);
+        layer*=smoothstep(1.,19.,-p.z)*(1.-smoothstep(3.,5.6,abs(p.x)));
+        if(layer>.001){
+          vec2 q=(p.xz-drift)*vec2(.34,.26)+p.y*.29;
+          float vapour=.72*n2(q)+.28*n2(q*2.8+drift*.18);
+          float light=texture(shadowDepth,start+end*f);
+          haze+=layer*smoothstep(.3,.73,vapour)*(.44+light*.78);
+        }
+      }
+      gl_FragColor=vec4(integral,min(40.,z),min(.27,haze*reach*.00365),0.);
     }`)
   const combine=pass(`
     ${windGLSL}
@@ -200,6 +222,7 @@ export function finish(renderer,scene,camera,sunlight){
     uniform sampler2D depthMap;
     uniform vec2 clipPlanes;
     uniform vec3 sunUv;
+    ${optics}
     void main(){
       vec2 sourceUv=st;
       // Project the hot column into the view, rejecting pixels closer than
@@ -215,7 +238,9 @@ export function finish(renderer,scene,camera,sunlight){
           sourceUv+=fade*vec2(f,.53*cos(flow+f))*min(2.36,3.67/(-hotAir.z))/size;
         }
       }
-      vec3 col=texture2D(source,sourceUv).rgb;
+      vec4 hdr=texture2D(source,sourceUv);
+      float z=depthAt(st);
+      vec3 col=hdr.rgb;
       vec2 texel=1./size;
       vec3 east=texture2D(source,sourceUv+vec2(texel.x,0.)).rgb;
       vec3 west=texture2D(source,sourceUv-vec2(texel.x,0.)).rgb;
@@ -224,12 +249,13 @@ export function finish(renderer,scene,camera,sunlight){
       vec3 neighbours=.25*(east+west+north+south);
       float edge=length(col-neighbours)/(.047+length(neighbours));
       col=mix(col,neighbours,.39*smoothstep(.39,1.4,edge));
+      col=wetReflection(col,1.-hdr.a,z);
+      if(focus.x>.001)col=rackFocus(col,z);
       vec3 halo=vec3(0.);
       for(int i=0;i<8;i++){
         float a=float(i)*2.4;
         halo+=texture2D(glow,st+vec2(cos(a),sin(a))*float(i)*2.7/size).rgb;
       }
-      float z=clipPlanes.x/(1.-textureLod(depthMap,st,0.).r*(1.-clipPlanes.x/clipPlanes.y));
       float occlusion=texture2D(glow,st).a;
       float protectedLight=max(smoothstep(1.1,3.,col.r),smoothstep(11.,43.,z)*.48);
       col*=mix(occlusion,1.,protectedLight);
@@ -237,15 +263,16 @@ export function finish(renderer,scene,camera,sunlight){
       vec2 off=(st-sunUv.xy)*vec2(size.x/size.y,1.);
       float r=length(off);
       // Resolve the light buffer against the full-resolution surface depth.
-      float scatter=0.,weight=0.;
+      float scatter=0.,weight=0.,haze=0.;
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-        vec2 data=texture2D(airLight,st+vec2(float(x),float(y))*texel*2.63).rg;
+        vec3 data=texture2D(airLight,st+vec2(float(x),float(y))*texel*2.63).rgb;
         float diff=(data.y-min(z,40.))/(.17+.079*min(z,40.));
         float w=1./(1.+diff*diff+float(x*x+y*y)*.47);
-        scatter+=data.x*w;weight+=w;
+        scatter+=data.x*w;haze+=data.z*w;weight+=w;
       }
+      col=mix(col,vec3(.39,.294,.238),haze/max(weight,.58));
       col+=vec3(1.,.466,.145)*scatter/max(weight,.58);
-      if(sunUv.z>.0 && r<.48){
+      if(sunUv.z>.0 && r<.85){
         float visible=0.;
         for(int i=0;i<5;i++){
           vec2 disk=vec2(cos(float(i)*2.4),sin(float(i)*2.4))*.004;
@@ -253,14 +280,16 @@ export function finish(renderer,scene,camera,sunlight){
         }
         float haloSun=visible*(.52*exp(-r*32.)+.054*exp(-r*8.5));
         col+=vec3(1.,.423,.114)*haloSun*sunUv.z;
+        vec2 center=(sunUv.xy-.5)*vec2(size.x/size.y,1.);
+        col+=lensLight(off,center,r)*visible*sunUv.z*(1.-.48*cloudCover)*(1.-smoothstep(.66,.85,r));
       }
       col*=1.-.49*pow(length(st-.5),2.);
+      float peak=max(col.r,max(col.g,col.b));
+      col*=.99/(1.+.052*max(0.,peak-1.18));
       gl_FragColor=vec4(col,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      float luma=dot(gl_FragColor.rgb,vec3(.22,.68,.10));
-      gl_FragColor.rgb=mix(vec3(luma),gl_FragColor.rgb,.87);
-      gl_FragColor.rgb+=vec3(.015,.018,.021)*(1.-smoothstep(.08,.32,luma));
+      gl_FragColor.rgb=duskGrade(gl_FragColor.rgb);
       gl_FragColor.rgb+=.012*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5);
     }`)
   return {

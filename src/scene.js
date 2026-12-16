@@ -49,7 +49,7 @@ async function init(){
       notice:20,shop:21,luggage:22,coins:23,wine:24,water:25}
     for(const [name,id] of Object.entries(shots))if(query.has(name))guide.view(id)
   }
-  const post=finish(renderer,scene,camera,sunlight)
+  const post=finish(renderer,scene,camera,sunlight,mirror.uniforms.impacts,guide.focus)
   function resize(){
     const w=innerWidth,h=innerHeight
     const d=Math.min(devicePixelRatio,Math.sqrt(2073600/(w*h)))
@@ -88,7 +88,7 @@ async function init(){
   document.getElementById('load').hidden=true
   if(review)window.review={...guide,loaded,
     weather:()=>({time:wind.time,gust:wind.gust,travel:wind.travel,direction:[wind.x,wind.z],
-      sun:sunlight.intensity,cloudCover:wind.cloud,
+      focus:guide.focus.toArray(),sun:sunlight.intensity,cloudCover:wind.cloud,
       paperEdge:noticeEdge(),
       nature:{...nature},frame,pose:guide.pose()}),
     sample(ms){

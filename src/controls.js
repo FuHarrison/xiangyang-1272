@@ -49,12 +49,14 @@ export function controls(camera,canvas,review){
   const bar=document.querySelector('nav'),tour=el('tour')
   const keys=new Set()
   let pointer=null,start=null,hidden=review
+  const focus=new T.Vector2(0,6)
   const route=new T.CatmullRomCurve3([V(0,1.34,0),V(.11,1.32,-1.35),V(-.41,1.3,-3.66),
     V(.21,1.47,-6.26),V(.62,1.52,-10.4),V(-.3,1.55,-15.1),V(0,1.61,-19.8)])
   const heading=new T.CatmullRomCurve3([V(0,.084,0),V(.33,.127,0),V(.11,.151,0),
     V(-.34,.12,0),V(-.06,.166,0),V(0,.318,0),V(-.025,.525,0)])
   function toggle(on){
     start=on?performance.now():null
+    focus.set(0,6)
     keys.clear()
     tour.setAttribute('aria-pressed',String(on))
     tour.querySelector('span').textContent=on?'停止導覽':'電影導覽 · 15 秒'
@@ -106,6 +108,7 @@ export function controls(camera,canvas,review){
     if(start!==null){
       const t=Math.min(1,Math.max(0,(now-start)/15000))
       const f=t*t*(3-2*t),angle=heading.getPoint(f)
+      focus.set(Math.sin(Math.PI*t)**2,T.MathUtils.lerp(4.3,13.,T.MathUtils.smoothstep(f,.17,.77)))
       camera.position.copy(route.getPoint(f))
       camera.rotation.set(angle.y,angle.x,0,'YXZ')
       if(t===1)toggle(false)
@@ -118,5 +121,5 @@ export function controls(camera,canvas,review){
     if(free(pos.x+v.x,pos.z))pos.x+=v.x
     if(free(pos.x,pos.z+v.z))pos.z+=v.z
   }
-  return {view,tick,pose:()=>[...camera.position.toArray(),camera.rotation.y,camera.rotation.x,start!==null]}
+  return {view,tick,focus,pose:()=>[...camera.position.toArray(),camera.rotation.y,camera.rotation.x,start!==null]}
 }

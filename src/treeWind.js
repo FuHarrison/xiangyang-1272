@@ -53,12 +53,17 @@ function rig(material,leaf){
         #include <beginnormal_vertex>
         float tilt=flutter();
         objectNormal.yz=mat2(cos(tilt),sin(tilt),-sin(tilt),cos(tilt))*objectNormal.yz;`)
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-        // Warm transmission through the leaves nearest the skyline.
+      if(material.isMeshDepthMaterial)return
+      shader.fragmentShader=windGLSL+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        // Thinner blade margins transmit more light than the central vein.
         vec3 sunView=mat3(viewMatrix)*normalize(vec3(-.263,.335,-1.));
         float rim=pow(max(0.,dot(-normalize(vViewPosition),sunView)),4.);
-        float thin=abs(dot(sunView,normal));
-        outgoingLight+=diffuseColor.rgb*vec3(1.,.81,.34)*(.105+rim*(.44+.72*thin));
+        float thin=max(0.,dot(-sunView,normal));
+        float edge=smoothstep(.02,.39,abs(vMapUv.x-.5));
+        float blade=.54+.46*edge;
+        float glow=rim*blade*(.66+1.85*thin)*(1.1-.32*cloudCover);
+        outgoingLight+=diffuseColor.rgb*vec3(1.,.83,.32)*(.11+glow);
+        outgoingLight+=vec3(.105,.046,.007)*glow*edge;
         #include <opaque_fragment>`)
     }
   }

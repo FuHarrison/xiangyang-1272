@@ -143,6 +143,18 @@ export function age(m,kind,mirror) {
         float wear=n2(vPlace.xy*14.+vPlace.zy*22.);
         diffuseColor.rgb+=vec3(.063,.037,.018)*rubbed*smoothstep(.37,.71,wear);`))
     }
+    if(['timber','plaster','wall'].includes(kind)){
+      // Broad first bounce from the bright plaster and the cooler paving.
+      // Evaluate in world space so the mirror sees the same diffuse return.
+      s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 wallN=transformDirectionByInverseViewMatrix(normal,viewMatrix);
+        float falloff=1.-smoothstep(.65,6.7,vPlace.y);
+        float bounceSide=.5+.5*wallN.x;
+        vec3 returnLight=mix(vec3(.075,.092,.132),vec3(.239,.144,.063),bounceSide);
+        float lowerHemisphere=clamp(.68-.55*wallN.y,0.,1.);
+        outgoingLight+=diffuseColor.rgb*returnLight*lowerHemisphere*falloff;
+        #include <opaque_fragment>`)
+    }
     if(m.userData.marks){
       s.uniforms.marks={value:m.userData.marks}
       s.fragmentShader='uniform sampler2D marks;\n'+s.fragmentShader.replace('#include <color_fragment>',`
@@ -167,7 +179,10 @@ export function age(m,kind,mirror) {
           vec3 earthN=texture2D(earthNormal,dirtUv).xyz*2.-1.;
           normal=normalize(mix(normal,normalize(tbn*earthN),grime));
           normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),wet*.92)+.018*waveTilt);`))
-        .replace('#include <opaque_fragment>',reflection+'\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>',reflection+`
+          #include <opaque_fragment>
+          // The HDR target is opaque. Alpha carries coverage only until compositing.
+          gl_FragColor.a=1.-clamp(coverage*(1.-.75*occlusion),0.,1.);`)
     }
     s.fragmentShader='varying vec3 vPlace;\n'+noise+'\n'+s.fragmentShader.replace('#include <map_fragment>',after('map_fragment',color[kind]))
   }

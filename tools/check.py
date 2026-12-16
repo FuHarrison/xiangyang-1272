@@ -64,8 +64,13 @@ with sync_playwright() as pw:
     def sample(ms):
         return page.evaluate("""async ms=>{
           const start=performance.now(),frames=[start]
+          let maxFocus=0
           let handle=0
-          function tick(){frames.push(performance.now());handle=requestAnimationFrame(tick)}
+          function tick(){
+            frames.push(performance.now())
+            maxFocus=Math.max(maxFocus,window.review.focus?.x??0)
+            handle=requestAnimationFrame(tick)
+          }
           handle=requestAnimationFrame(tick)
           const info=await window.review.sample(ms)
           cancelAnimationFrame(handle)
@@ -73,6 +78,7 @@ with sync_playwright() as pw:
           const seconds=[]
           for(let i=0;i<Math.floor(elapsed/1000);i++)
             seconds.push(frames.filter(t=>t>start+i*1000&&t<=start+(i+1)*1000).length)
+          info.maxFocus=maxFocus
           info.oneSecondCounts=seconds
           info.minOneSecond=seconds.length?Math.min(...seconds):null
           return info
@@ -106,7 +112,11 @@ with sync_playwright() as pw:
     def record():
         (out/'report.json').write_text(json.dumps(result,indent=2,ensure_ascii=False),encoding='utf-8')
     try:
-        page.goto('http://127.0.0.1:5173/?review',timeout=80000)
+        base='http://127.0.0.1:5173/'
+        if '--url' in sys.argv:
+            base=sys.argv[sys.argv.index('--url')+1].rstrip('/')+'/'
+        result['url']=base
+        page.goto(base+'?review',timeout=80000)
         page.wait_for_function("window.review || window.sceneError",timeout=120000)
         assert not page.evaluate("window.sceneError"),page.evaluate("window.sceneError")
         result['loaded']=page.evaluate("window.review.loaded")
@@ -129,11 +139,14 @@ with sync_playwright() as pw:
         jobs=details if '--detail' in sys.argv else [(all_views[n],n) for n in indexes]
         if '--story' in sys.argv:
             jobs=[(all_views[i],i) for i in (0,20,21,22,23,24,25,2,5,9,15)]
+        if '--cinema' in sys.argv:
+            jobs=[(all_views[i],i) for i in (0,4,5,15,14,3,11,9)]
+            jobs.append(('reflections',[.28,.73,-1.47,-.39,-.31,48]))
         if '--budget' in sys.argv:
             jobs=[('opening',0),('embers',5),('autumn',15),('shutters',18),('eaves',19)]
         # Warm the shaders, environment and representative cameras before
         # collecting the first timed sample. Do not change simulation time.
-        if any(option in sys.argv for option in ('--budget','--detail','--story')):
+        if any(option in sys.argv for option in ('--budget','--detail','--story','--cinema')):
             for target in (0,5,15,0):
                 page.evaluate('i=>window.review.view(i)',target)
                 page.wait_for_timeout(850)
@@ -199,6 +212,11 @@ with sync_playwright() as pw:
             result['moving']=sample(14900)
             page.wait_for_timeout(420)
             result['tourEnd']=page.evaluate('window.review.pose()')
+            if '--cinema' in sys.argv:
+                assert result['moving']['maxFocus']>.98
+                assert not any(v['maxFocus'] for v in result['views'])
+                assert page.evaluate('window.review.focus.x')==0
+                assert not result['tourEnd'][-1]
         page.locator('#home').click()
         if '--brief' not in sys.argv:
             page.keyboard.down('a')
@@ -217,6 +235,10 @@ with sync_playwright() as pw:
         result['endWeather']=page.evaluate("window.review.weather()")
         page.locator('#hide').click()
         result['hidden']=not page.locator('nav').is_visible()
+        if '--cinema' in sys.argv:
+            assert not [msg for msg in notes if msg[0]!='warning'],notes
+            assert result['hidden'] and all(v['glError']==0 for v in result['views'])
+            assert not result.get('moving',{}).get('glError',0)
         print(str(result)[-800:],flush=True)
     finally:
         record()
