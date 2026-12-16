@@ -54,10 +54,23 @@ export function detachedBlade(red){
   }
   ctx.fillStyle='#6e3a20a1';ctx.fillRect(125,0,6,384)
   ctx.fillStyle='#fff0bd';ctx.fillRect(127,0,2,384)
+  // Ragged margins, dry spots and a few translucent bites.
+  const edge=ctx.createLinearGradient(0,0,256,0)
+  for(const [u,c] of [[0,'#592506e2'],[.16,'#a2681d2a'],[.5,'#b37e4700'],[.86,'#7c510a38'],[1,'#512007cf']])
+    edge.addColorStop(u,c)
+  ctx.fillStyle=edge;ctx.fillRect(0,0,256,384)
+  for(const [x,y,r] of [[41,222,6],[51,229,3],[211,176,4],[88,104,2],[29,157,9]]){
+    ctx.globalCompositeOperation='source-over'
+    ctx.fillStyle='#6a3106c7'
+    ctx.beginPath();ctx.arc(x,y,r+2,0,Math.PI*2);ctx.fill()
+    ctx.globalCompositeOperation='destination-out'
+    ctx.fillStyle='black'
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()
+  }
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=4
-  const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide})
+  const mat=new T.MeshLambertMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:.4})
   const blade={geo,mat}
   blades.set(red,blade)
   return blade

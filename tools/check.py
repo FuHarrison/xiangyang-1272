@@ -108,19 +108,40 @@ with sync_playwright() as pw:
         assert not page.evaluate("window.sceneError"),page.evaluate("window.sceneError")
         result['loaded']=page.evaluate("window.review.loaded")
         all_views=["opening","inn","brazier","gate","street","embers","rear-east","rear-west","flag","sun","alley","tea"]+['elm','roots','leaves']
-        all_views+=['autumn','drips','tallow']
+        all_views+=['autumn','drips','tallow','shutters','eaves']
         indexes=[15,16,17,0,3,5,9] if '--nature' in sys.argv else [12,13,14,3,0,5] if '--tree' in sys.argv else range(len(all_views))
-        for i in indexes:
-            name=all_views[i]
+        details=[
+            ('opening',0),('tea',[-1.33,1.21,-2.88,1.36,-.32,43]),
+            ('glaze',[-1.47,1.067,-3.02,1.34,-.275,34]),
+            ('basket',[-1.13,.78,-4.61,1.15,-.393,50]),
+            ('embers',5),('verge',[2.45,.63,-.58,-.773,-.43,55]),
+            ('plaster',[2.68,1.59,.39,-1.00,.053,54]),
+            ('window',[2.68,1.59,1.67,-1.57,.053,54]),
+            ('shutters',18),
+            ('eaves',19),
+            ('roots',13),('leaves',14),('autumn',15),('gate',3),
+            ('paving',[.72,.54,-6.8,.04,-.39,52]),('drips',16),('sun',9)
+        ]
+        jobs=details if '--detail' in sys.argv else [(all_views[n],n) for n in indexes]
+        if '--budget' in sys.argv:
+            jobs=[('opening',0),('embers',5),('autumn',15),('shutters',18),('eaves',19)]
+        # Warm the shaders, environment and representative cameras before
+        # collecting the first timed sample. Do not change simulation time.
+        if '--budget' in sys.argv or '--detail' in sys.argv:
+            for target in (0,5,15,0):
+                page.evaluate('i=>window.review.view(i)',target)
+                page.wait_for_timeout(850)
+        for name,i in jobs:
             page.evaluate("i=>window.review.view(i)",i)
-            page.wait_for_timeout(1600 if polish else (1150 if i<6 else 480))
+            page.wait_for_timeout(1600 if polish else (1150 if isinstance(i,int) and i<6 else 480))
             paired=(i in (15,16,17) and '--nature' in sys.argv) or (i in (12,14) and '--tree' in sys.argv) or (i==0 and '--wind' in sys.argv)
             if paired:
                 capture_pair(name)
                 record()
                 page.wait_for_timeout(1200)
-            duration={0:4150,2:4100,3:4100,5:6200,9:4100}.get(i,2250) if polish else (2650 if i<6 else 1250)
-            data=sample(4200 if i>=12 and polish else duration)
+            n=i if isinstance(i,int) else 20
+            duration={0:4150,2:4100,3:4100,5:6200,9:4100}.get(n,2250) if polish else (2650 if n<6 else 1250)
+            data=sample(4200 if n>=12 and polish else duration)
             data['name']=name
             print(data,flush=True)
             result['views'].append(data)

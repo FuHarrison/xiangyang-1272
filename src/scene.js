@@ -1,3 +1,4 @@
+import {understory} from './understory.js'
 import {runoff} from './runoff.js'
 import {leafFall} from './leafFall.js'
 import {plantTrees} from './tree.js'
@@ -33,14 +34,16 @@ async function init(){
   batch(model,scene)
   const trees=plantTrees(scene,m,street.elevation)
   mirror.uniforms.groundOcclusion={value:groundOcclusion(renderer,scene,street)}
+  const updatePlants=understory(scene,street)
   const nature={landed:0,leafRipples:0,drips:0,flying:0}
   const water=runoff(scene,street,mirror.uniforms,eaves,nature)
   const fall=leafFall(scene,street,trees.sources,water.strike,nature)
   dust(scene,sunlight)
   const guide=controls(camera,renderer.domElement,review)
-  if(!review&&query.has('elm'))guide.view(12)
-  if(!review&&query.has('autumn'))guide.view(15)
-  if(!review&&query.has('drips'))guide.view(16)
+  if(!review){
+    const shots={tea:11,fire:5,elm:12,roots:13,autumn:15,drips:16,window:18,eaves:19}
+    for(const [name,id] of Object.entries(shots))if(query.has(name))guide.view(id)
+  }
   const post=finish(renderer,scene,camera,sunlight)
   function resize(){
     const w=innerWidth,h=innerHeight
@@ -60,6 +63,8 @@ async function init(){
     guide.tick(dt,now)
     wind.update(t)
     trees.update(camera)
+    updatePlants(camera)
+    street.updateDetail(camera)
     sunlight.intensity=6.8*wind.light
     animate.update(t)
     animate.prepare()

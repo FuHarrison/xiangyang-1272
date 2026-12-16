@@ -38,6 +38,16 @@ function rig(material,leaf){
           transformed.yz=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*transformed.yz;`
           :'vec3 bend=branchOffset(position);'}
       `)
+    if(!leaf && !material.isMeshDepthMaterial){
+      shader.vertexShader='varying float treeHeight;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n treeHeight=position.y;')
+      shader.fragmentShader='varying float treeHeight;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        float foot=1.-smoothstep(.06,1.32,treeHeight);
+        float grove=texture2D(map,vMapUv*vec2(3.4,.61)).g;
+        float fissure=1.-smoothstep(.018,.124,grove);
+        diffuseColor.rgb*=1.-.36*fissure;
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.55,1.34,.45),smoothstep(.064,.24,grove)*foot);`)
+    }
     if(leaf){
       shader.vertexShader=shader.vertexShader.replace('#include <beginnormal_vertex>',`
         #include <beginnormal_vertex>
@@ -47,7 +57,8 @@ function rig(material,leaf){
         // Warm transmission through the leaves nearest the skyline.
         vec3 sunView=mat3(viewMatrix)*normalize(vec3(-.263,.335,-1.));
         float rim=pow(max(0.,dot(-normalize(vViewPosition),sunView)),4.);
-        outgoingLight+=diffuseColor.rgb*vec3(.94,.64,.22)*(.095+.435*rim);
+        float thin=abs(dot(sunView,normal));
+        outgoingLight+=diffuseColor.rgb*vec3(1.,.81,.34)*(.105+rim*(.44+.72*thin));
         #include <opaque_fragment>`)
     }
   }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const V = (x,y,z) => new T.Vector3(x,y,z)
 let seed=1272
@@ -43,7 +43,7 @@ export function box(p,m,x,y,z,w,h,d,edge=.018) {
       if(m.userData.timber && a>b) [u,v]=[v,-u]
       uv.setXY(i,u+offset,v+offset)
     }
-    return g
+    return mergeVertices(g,1e-5)
   })
   return mesh(p,geo,m,x,y,z)
 }
@@ -117,7 +117,7 @@ export function batch(source,scene){
     }
   }
   for(const [m,sets] of byMat){
-    const singles=[]
+    const singles=[],fine=[]
     for(const [geo,list] of sets){
       if(list.length>=5){
         const item=new T.InstancedMesh(geo,m,list.length)
@@ -127,10 +127,23 @@ export function batch(source,scene){
         optimize(item,geo)
         scene.add(item)
       }else for(const o of list){
-        const g=geo.index?geo.toNonIndexed():geo.clone()
+        const g=geo.clone()
+        if(!g.index){
+          const n=g.attributes.position.count
+          g.setIndex(new T.BufferAttribute(Uint32Array.from({length:n},(_,i)=>i),1))
+        }
         g.applyMatrix4(o.matrixWorld)
-        singles.push(g)
+        // Keep thin unique rafters out of the shadow and reflection passes too.
+        const r=geo.parameters
+        const small=geo.type==='CylinderGeometry' && Math.max(r.radiusTop,r.radiusBottom)<.043
+        if(small)fine.push(g)
+        else singles.push(g)
       }
+    }
+    if(fine.length){
+      const trim=mesh(scene,mergeGeometries(fine),m)
+      trim.layers.set(1)
+      trim.castShadow=false
     }
     if(singles.length)optimize(mesh(scene,mergeGeometries(singles),m))
   }

@@ -1,3 +1,4 @@
+import {patina,tableWear,teaSurface} from './surfaceWear.js'
 import elmURL from '../assets/detail/elm-bark.png'
 import earthURL from '../assets/detail/earth.png'
 import carbonURL from '../assets/detail/charcoal.png'
@@ -72,7 +73,7 @@ export async function materials(mirror,progress){
   const m={
     elmBark:new T.MeshStandardMaterial({...detail.elmBark,roughness:.95,vertexColors:true,normalScale:new T.Vector2(.93,.93)}),
     elmSoil:new T.MeshStandardMaterial({...detail.earth,roughness:.89,color:0xb79c79}),
-    wood:wood(0xedddca),weather:wood(0xffefd7),dark:wood(0x97877f),
+    tea:teaSurface(mirror),tabletop:wood(0xf4e4cf),wood:wood(0xedddca),weather:wood(0xffefd7),dark:wood(0x97877f),
     wall:surface('wall_brick','wall',3.32,0xc9cdd2,.86,.028),
     base:surface('wall_brick','wall',2.34,0xdfc8ad,.74,.008),
     plaster:surface('plaster','plaster',3.3,0xfff7ed,.81,.026),
@@ -97,6 +98,10 @@ export async function materials(mirror,progress){
       s.uniforms.patina={value:textures.wall_brick_albedo}
     }
   }
+  m.renderCoat=surface('plaster','plaster',3.3,0xfff7ed,.94,.03)
+  m.renderCoat.userData.fine=true
+  m.tabletop.userData.marks=tableWear(painted)
+  patina(m,painted)
   m.hewn=surface('stone_road','tile',2.2,0xe1d5c2,.64,.005)
   m.hewn.roughnessMap=textures.wall_brick_roughness
   m.ceramic.roughness=.73

@@ -25,12 +25,16 @@ function fuel(g,m,time){
       float crack=1.-smoothstep(.0015,.011,grain);
       float ash=smoothstep(.021,.125,grain)*smoothstep(.24,.69,ember);
       diffuseColor.rgb*=.35+.65*ash;
-      diffuseColor.rgb+=vec3(.064,.063,.061)*ash;
+      float powder=smoothstep(.48,.75,n2(uvCoal*27.)*.69+.31*n2(uvCoal*107.));
+      float flake=powder*smoothstep(.01,.095,grain)*(1.-.7*heat);
+      diffuseColor.rgb+=vec3(.077,.074,.071)*ash+vec3(.26,.245,.22)*flake;
+      crack=max(crack,.68*(1.-smoothstep(.018,.057,abs(n2(uvCoal*31.)-.47)))*powder);
       float glow=heat*(.008+2.84*crack+.135*heat*heat)*(.89+.11*sin(6.4*time+26.*place.x+ember*2.));
       totalEmissiveRadiance+=vec3(1.,.014+.106*heat,.001)*glow;
       totalEmissiveRadiance+=vec3(.76,.164,.004)*pow(heat*crack,5.);
     `).replace('#include <opaque_fragment>',`
-      outgoingLight=mix(totalEmissiveRadiance,outgoingLight,.31);
+      outgoingLight=mix(totalEmissiveRadiance,outgoingLight,.34);
+      outgoingLight+=vec3(.205,.154,.127)*flake;
       #include <opaque_fragment>`)
   }
   // A continuous ember bed below the broken, partially ashed wood.
@@ -52,9 +56,16 @@ function fuel(g,m,time){
       o.rotation.set(rnd(-.56,.56),-a+rnd(-.79,.79),rnd(-.8,.8),'YXZ')
     }
   }
+  // Crumbs occupy a few pixels even from the rim. Keep the larger embers detailed.
+  const crumbs=pieces.map((p,i)=>{
+    const g=chipped(2.36*i,1,.57)
+    const uv=g.attributes.uv
+    for(let j=0;j<uv.count;j++)uv.setXY(j,.29*uv.getX(j)+i*.31,.25*uv.getY(j)+i*.76)
+    return g
+  })
   for(let i=0;i<140;i++){
     const r=Math.sqrt(rnd())*.326,a=rnd(0,6.28),s=rnd(.009,.026)
-    const o=mesh(g,pieces[i%13],fuel,r*Math.cos(a),.96-.231*r+rnd(-.019,.019),r*Math.sin(a))
+    const o=mesh(g,crumbs[i%13],fuel,r*Math.cos(a),.96-.231*r+rnd(-.019,.019),r*Math.sin(a))
     o.scale.set(s,s*.55,s*1.46)
     o.rotation.set(a,5*r,a*2)
   }
@@ -200,9 +211,21 @@ function flickerNoise(t){
 export function brazier(scene,root,m,contact,time){
   const g=group(root,2.49,0,-3.86)
   const section=[[0,.64],[.169,.65],[.213,.664],[.279,.687],[.313,.709],[.36,.752],[.404,.813],[.437,.874],[.449,.893],[.434,.895],[.413,.862],[.389,.81],[.337,.753],[.292,.72],[.191,.692],[0,.68]]
-  lathe(g,m.iron,0,0,0,section,96)
+  const shell=lathe(g,m.iron,0,0,0,section,96)
+  function hammer(part){
+    const p=part.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+      const a=Math.atan2(part===shell?p.getZ(i):-p.getY(i),p.getX(i))
+      const d=.003*Math.sin(7*a)+.0019*Math.sin(16*a)-.008*Math.max(0,Math.cos(a-.83))**35
+      const y=part===shell?p.getY(i):part.position.y
+      if(part===shell)p.setY(i,y+d*T.MathUtils.smoothstep(y,.74,.88))
+      else p.setZ(i,p.getZ(i)+d*T.MathUtils.smoothstep(y,.74,.88))
+    }
+    part.geometry.computeVertexNormals()
+  }
+  hammer(shell)
   for(const [y,r,t] of [[.894,.444,.013],[.865,.435,.005],[.828,.412,.006],[.679,.265,.017]])
-    ring(g,m.iron,0,y,0,r,t,false,96)
+    hammer(ring(g,m.iron,0,y,0,r,t,false,96))
   for(let i=0;i<18;i++){
     const a=i*Math.PI/9
     const knot=group(g,0,0,0,a)

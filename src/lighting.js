@@ -87,14 +87,21 @@ export function reflections(){
   const rt=new T.WebGLRenderTarget(768,432,{type:T.HalfFloatType})
   const camera=new T.PerspectiveCamera()
   const uniforms={reflection:{value:rt.texture},reflectionMatrix:{value:new T.Matrix4()}}
-  let lastTime=-2
+  let lastTime=-2,refreshed=false
   const previous=new T.Vector3(),rotation=new T.Quaternion(),projection=new T.Matrix4()
   return {uniforms,draw(renderer,scene,eye,street,t){
     eye.updateMatrixWorld()
     // Reproject the most recent world-space reflection between refreshes.
     // Fast pans and large translations refresh immediately to protect the edges.
-    if(t-lastTime<.033 && projection.equals(eye.projectionMatrix)
-      && previous.distanceToSquared(eye.position)<.005 && rotation.angleTo(eye.quaternion)<.068)return
+    // Avoid consecutive full mirror passes after a slow frame. The road's
+    // wind and impact normals still animate every frame. Refresh immediately
+    // on larger movements so a fast turn cannot expose missing coverage.
+    if((refreshed||t-lastTime<.033) && projection.equals(eye.projectionMatrix)
+      && previous.distanceToSquared(eye.position)<.005 && rotation.angleTo(eye.quaternion)<.068){
+      refreshed=false
+      return
+    }
+    refreshed=true
     projection.copy(eye.projectionMatrix)
     rotation.copy(eye.quaternion)
     previous.copy(eye.position)
@@ -106,6 +113,12 @@ export function reflections(){
     camera.rotation.z*=-1
     camera.updateMatrixWorld()
     uniforms.reflectionMatrix.value.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    // Only the part above the reflected horizon reaches the road. Keep
+    // a guard band for ripples and for reprojection during camera motion.
+    const horizon=.5+.5*Math.tan(eye.rotation.x)*eye.projectionMatrix.elements[5]
+    const row=T.MathUtils.clamp(Math.floor((horizon-.09)*rt.height),0,rt.height-1)
+    rt.scissor.set(0,row,rt.width,rt.height-row)
+    rt.scissorTest=true
     street.visible=false
     renderer.setRenderTarget(rt)
     renderer.render(scene,camera)
@@ -122,12 +135,12 @@ export function finish(renderer,scene,camera,sunlight){
   const shadowDepth={value:null},radiance={value:1}
   const flat=new T.OrthographicCamera(-1,1,1,-1,0,2)
   const quad=new T.PlaneGeometry(2,2)
-  const sunUv=new T.Vector3()
+  const sunUv=new T.Vector3(),hotAir=new T.Vector3()
   const screen=new T.Vector2()
   const viewScale=new T.Vector2(),clipPlanes=new T.Vector2(camera.near,camera.far)
   function pass(fragmentShader){
     return new T.Mesh(quad,new T.ShaderMaterial({
-      uniforms:{shadowDepth,radiance,eyeWorld:{value:camera.matrixWorld},toSun:{value:sun},
+      uniforms:{...wind.uniforms,hotAir:{value:hotAir},shadowDepth,radiance,eyeWorld:{value:camera.matrixWorld},toSun:{value:sun},
         shadowSpace:{value:sunlight.shadow.matrix},airLight:{value:air.texture},viewScale:{value:viewScale},clipPlanes:{value:clipPlanes},
         depthMap:{value:hdr.depthTexture},source:{value:hdr.texture},glow:{value:blur.texture},sunUv:{value:sunUv},size:{value:screen}},
       vertexShader:'varying vec2 st; void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -180,17 +193,34 @@ export function finish(renderer,scene,camera,sunlight){
       gl_FragColor=vec4(integral,min(40.,z),0.,1.);
     }`)
   const combine=pass(`
+    ${windGLSL}
+    uniform vec2 viewScale;
+    uniform vec3 hotAir;
     uniform sampler2D glow,airLight;
     uniform sampler2D depthMap;
     uniform vec2 clipPlanes;
     uniform vec3 sunUv;
     void main(){
-      vec3 col=texture2D(source,st).rgb;
+      vec2 sourceUv=st;
+      // Project the hot column into the view, rejecting pixels closer than
+      // the air. The depth, AO and UI remain undistorted.
+      if(hotAir.z<-.15 && hotAir.z>-6.){
+        vec2 metres=(st-.5)*2.*viewScale*(-hotAir.z)-hotAir.xy;
+        float footprint=dot(metres*vec2(4.3,2.65),metres*vec2(4.3,2.65));
+        if(footprint<1.){
+          float d=clipPlanes.x/(1.-textureLod(depthMap,st,0.).r*(1.-clipPlanes.x/clipPlanes.y));
+          float flow=metres.y*30.-windClock*6.32;
+          float f=sin(flow*1.62+metres.x*31.)+.46*sin(flow*.73-metres.x*57.);
+          float fade=smoothstep(.035,.23,d+hotAir.z)*(1.-footprint)*(1.-footprint);
+          sourceUv+=fade*vec2(f,.53*cos(flow+f))*min(2.36,3.67/(-hotAir.z))/size;
+        }
+      }
+      vec3 col=texture2D(source,sourceUv).rgb;
       vec2 texel=1./size;
-      vec3 east=texture2D(source,st+vec2(texel.x,0.)).rgb;
-      vec3 west=texture2D(source,st-vec2(texel.x,0.)).rgb;
-      vec3 north=texture2D(source,st+vec2(0.,texel.y)).rgb;
-      vec3 south=texture2D(source,st-vec2(0.,texel.y)).rgb;
+      vec3 east=texture2D(source,sourceUv+vec2(texel.x,0.)).rgb;
+      vec3 west=texture2D(source,sourceUv-vec2(texel.x,0.)).rgb;
+      vec3 north=texture2D(source,sourceUv+vec2(0.,texel.y)).rgb;
+      vec3 south=texture2D(source,sourceUv-vec2(0.,texel.y)).rgb;
       vec3 neighbours=.25*(east+west+north+south);
       float edge=length(col-neighbours)/(.047+length(neighbours));
       col=mix(col,neighbours,.39*smoothstep(.39,1.4,edge));
@@ -238,6 +268,7 @@ export function finish(renderer,scene,camera,sunlight){
     draw(){
       renderer.setRenderTarget(hdr)
       renderer.render(scene,camera)
+      hotAir.set(2.49+.055*wind.x*wind.gust,1.526,-3.86).applyMatrix4(camera.matrixWorldInverse)
       sunUv.copy(sun).applyQuaternion(camera.quaternion.clone().invert())
       const visible=sunUv.z<0
       sunUv.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)

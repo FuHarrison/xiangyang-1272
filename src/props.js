@@ -36,10 +36,16 @@ function woven(p,m,x,z,r=.32,h=.49){
     const pos=geo.attributes.position
     for(let j=0;j<pos.count;j++){
       const a=Math.atan2(pos.getY(j),pos.getX(j))
-      const f=1+.012/rr*Math.cos(a*13+i*Math.PI)
-      pos.setXYZ(j,pos.getX(j)*f,pos.getY(j)*f,pos.getZ(j)+.004*Math.cos(a*6+i*.27))
+      const f=1+(.012+.0023*Math.sin(a*7+i*11))/rr*Math.cos(a*13+i*Math.PI)
+      pos.setXYZ(j,pos.getX(j)*f,pos.getY(j)*f,pos.getZ(j)*(.78+.14*Math.cos(4*a+i*3))+.004*Math.cos(a*6+i*.27))
     }
+    geo.computeVertexNormals()
     mesh(g,geo,i%3?m.rope:m.straw,0,y,0).rotation.x=Math.PI/2
+  }
+  for(let i=0;i<13;i++){
+    const a=1.37*i,y=h*(.16+.8*((i*11)%17)/17),radius=r*(.76+.25*y/h)
+    const x=radius*Math.cos(a),z=radius*Math.sin(a)
+    beam(g,m.straw,[x,y,z],[x+.029*Math.cos(a)-.047*Math.sin(a),y+.022*Math.sin(i),z+.029*Math.sin(a)+.047*Math.cos(a)],.0036,.0006,4)
   }
   for(const y of [0,.031])ring(g,m.rope,0,h-y,0,r,.023,false,42)
   for(let j=0;j<12;j++){
@@ -52,6 +58,7 @@ function stool(p,m,x,z,turned){
   const g=group(p,x,turned?.237:0,z,turned?-.42:.18)
   if(turned)g.rotation.z=1.56
   const w=turned?.48:1.48
+  for(const side of [-1,1])for(const t of [-1,1])cylinder(g,m.tenon,side*(w/2-.096),.503,t*.104,.013,.006,.012,10)
   box(g,m.weather,0,.456,0,w,.097,.354,.035)
   for(const s of [-1,1]){
     for(const t of [-1,1])beam(g,m.wood,[s*(w/2-.042),-.01,t*.155],[s*(w/2-.096),.445,t*.104],.04,.052)
@@ -63,12 +70,14 @@ function table(root,m,contact){
   const g=group(root,-2.435,0,-3.14,-.12)
   for(let i=0;i<5;i++){
     const y=.722+rnd(-.004,0)
-    box(g,i%3?m.weather:m.wood,0,y,(i-2)*.192,1.48,.084,.188,.022)
+    box(g,m.tabletop,0,y,(i-2)*.192,1.48,.084,.188,.022)
+    for(const s of [-1,1])cylinder(g,m.tenon,s*.627,y+.041,(i-2)*.192,.011,.006,.011,10)
   }
   for(const s of [-1,1]){
     for(const t of [-1,1]){
       box(g,m.wood,s*.632,.327,t*.387,.124,.745,.129)
       box(g,m.dark,s*.632,.08,t*.387,.144,.09,.143)
+      cylinder(g,m.tenon,s*.632,.612,t*.411,.018,.019,.016).rotation.x=Math.PI/2
     }
     box(g,m.wood,s*.634,.215,0,.095,.091,.853)
     box(g,m.wood,0,.612,s*.369,1.51,.132,.08)
@@ -87,11 +96,24 @@ function table(root,m,contact){
     [.03,.226],[.029,.231],[.022,.231],[.019,.224],[.018,.176],[.026,.122]],40)
   cylinder(spout,m.shadow,0,.157,0,.022,.003,.022,28)
   for(let j=0;j<3;j++)ring(pot,m.jar,0,.162+j*.006,0,.179-.002*j,.002,false,56)
-  const tea=new T.MeshPhysicalMaterial({color:0x351305,roughness:.16,clearcoat:.92,clearcoatRoughness:.09})
   for(const [x,z] of [[.35,-.211],[.557,-.283],[.467,.045],[-.367,.116]]){
-    lathe(g,m.bowl,x,.765,z,[[.04,0],[.057,.012],[.073,.038],[.084,.079],[.081,.089],[.073,.087],[.061,.046],[.034,.022],[0,.02]])
-    cylinder(g,tea,x,.822+.003*Math.sin(52*x),z,.069,.004,.07,44)
-    ring(g,m.bowl,x,.852,z,.079,.0035,false,44)
+    const cup=lathe(g,m.bowl,x,.765,z,[[.04,0],[.057,.012],[.073,.038],[.084,.079],[.081,.089],[.073,.087],[.061,.046],[.034,.022],[0,.02]],64)
+    const lip=ring(g,m.bowl,x,.852,z,.079,.0035,false,44)
+    // Keep the rolled lip and thrown wall together at the chipped rim.
+    for(const part of [cup,lip]){
+      if(part===lip)part.geometry=part.geometry.clone()
+      const p=part.geometry.attributes.position
+      for(let i=0;i<p.count;i++){
+        const a=Math.atan2(part===lip?-p.getY(i):p.getZ(i),p.getX(i))
+        const chip=Math.pow(Math.max(0,Math.cos(a-x*13.8)),108)
+        const d=.0012*Math.sin(4*a+37*z)-.005*chip
+        if(part===lip)p.setZ(i,p.getZ(i)+d)
+        else if(p.getY(i)>.068)p.setY(i,p.getY(i)+d)
+      }
+      part.geometry.computeVertexNormals()
+    }
+    const h=.053+.017*Math.sin(x*17),r=h<.046?.034+.027*(h-.022)/.024:.061+.012*(h-.046)/.041
+    lathe(g,m.tea,x,.765+h,z,[[r,.002],[r-.002,0],[0,0]],48)
   }
   contact(-2.42,-3.14,3,1.67)
   contact(-2.354,-3.17,.562,.39,.769)

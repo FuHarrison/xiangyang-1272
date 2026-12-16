@@ -1,3 +1,4 @@
+import {facadeDetail,tileEnd,pin,cobweb,fissure} from './facade.js'
 import * as T from 'three'
 import {mesh,group,box,beam,cylinder,ring,patch,rnd} from './geometry.js'
 
@@ -11,17 +12,39 @@ function roof(p,m,y,w,d,h,lift=.27,hip=.12,drip){
       return [a*(w*.5-hip*t),h*(.6*t+.4*t*t)+lift*Math.pow(a,6)*(1-.68*t),d*(1-t)]
     }
     mesh(g,patch(55,12,(u,v)=>[...point(u,v),u*w*.79,v*d*.79]),m.slate)
+    if(drip){
+      // Timber soffit, facing down between the roll tiles and the rafters.
+      mesh(g,patch(38,4,(u,v)=>{
+        const [x,y,z]=point(u,.34*(1.-v))
+        return [x,y-.053,z,u*w*.61,v*.75]
+      }),m.soffit)
+    }
     const rows=Math.ceil(w/.162)
     for(let i=0;i<=rows;i++){
       const u=i/rows
-      const [x,dy,z]=point(u,0)
+      let [x,dy,z]=point(u,0)
+      const phase=13.34*i+1.78*w+y
+      x+=.006*Math.sin(phase*3)
+      dy+=.009*Math.sin(phase)
+      z+=.017*Math.cos(3.37*phase)
       if(drip && g===sides[0])drip(i,g.localToWorld(new T.Vector3(x,dy-.083,z+.076)))
       const a=point(u,.48),b=point(u,1)
       const roll=i%3===1?m.ceramic:m.slate
       beam(g,roll,[x,dy,z+.055],a,.058,.048,8)
       beam(g,roll,a,b,.048,.042,8)
-      cylinder(g,roll,x,dy-.013,z+.052,.077,.068,.072,16).rotation.x=Math.PI/2
-      if(d<3)ring(g,m.ceramic,x,dy-.013,z+.085,.052,.008,true,14)
+      const end=cylinder(g,roll,x,dy-.013,z+.052,.077,.068,.072,16)
+      end.rotation.x=Math.PI/2
+      if(drip && g===sides[0]){
+        tileEnd(g,m,x,dy-.013,z+.088,i,w)
+        if(Math.sin(i*391.7+w)<-.87){
+          end.geometry=end.geometry.clone()
+          const p=end.geometry.attributes.position
+          for(let j=0;j<p.count;j++)if(p.getZ(j)>.039 && p.getX(j)>.009)
+            p.setXYZ(j,p.getX(j)*.57,p.getY(j)-.014,p.getZ(j)*.53)
+          end.geometry.computeVertexNormals()
+        }
+      }
+      if(d<3&&!drip&&g===sides[0])ring(g,m.ceramic,x,dy-.013,z+.085,.052,.008,true,14)
       if(i%2===0){
         const tip=point(u,.39)
         beam(g,m.wood,[x,dy-.165,z-.06],[tip[0],tip[1]-.21,tip[2]],.071,.07,7)
@@ -51,6 +74,7 @@ function lattice(p,m,x,y,z,width,height,count,fine=false){
   const thick=fine?.026:.046
   const sx=width/count
   box(p,m.shadow,x,y,z-.045,width,height,.075)
+  if(z<1)m.room(p,x,y,z,width,height)
   for(let i=0;i<=count;i++){
     const xx=x-width/2+i*sx
     box(p,i%4===0?m.wood:m.weather,xx,y,z+.028,thick*(i%4===0?1.8:1),height,.051,.006)
@@ -193,10 +217,14 @@ function inn(root,m,eaves){
       cylinder(g,m.base,x,y+.25,.16,.185,.46,.19)
       cylinder(g,m.wood,x,y+1.76,.16,.148,2.93,.127,16)
       bracket(g,m,x,y+2.48,.155)
+      for(const s of [-1,1])pin(g,m,x+.224*s,y+2.636,.429,.023)
+      if(!floor)fissure(g,m,x,y+.51,.308,.34+.051*i,i)
+      if(i===2||i===4)cobweb(g,m,x+.1,y+2.406,.25,.316)
       if(i===6)continue
       const mid=x+1.1
       if(i!==3 || floor){
         lattice(g,m,mid,y+1.98,-.193,2,1.64,14,true)
+        for(const s of [-1,1])for(const h of [.29,1.13,2.78])pin(g,m,mid+s*.904,y+h,-.009)
         for(let j=0;j<8;j++)
           box(g,j%3?m.wood:m.weather,mid+(j-3.5)*.246,y+.704,-.194,.238,.93,.083)
         for(const s of [-1,1])box(g,m.wood,mid+s*.96,y+1.55,-.081,.102,2.83,.14)
@@ -219,6 +247,7 @@ function inn(root,m,eaves){
   mesh(apron,patch(16,4,(u,v)=>[(u-.5)*13.53,3.043+v*.42,1.-v*1.15,u*11,v]),m.slate)
   for(let i=0;i<=79;i++){
     const x=(i/79-.5)*13.53
+    tileEnd(apron,m,x,3.015,1.052,i,13.53,.91)
     if([56,59,69].includes(i))eaves.push(apron.localToWorld(new T.Vector3(x,2.949,1.036)))
     beam(apron,m.ceramic,[x,3.047,1.01],[x,3.48,-.15],.054,.048,8)
     cylinder(apron,m.slate,x,3.015,1.016,.069,.064,.069,10).rotation.x=Math.PI/2
@@ -227,7 +256,14 @@ function inn(root,m,eaves){
 }
 function cottage(root,m,side,z,width,y,eaves){
   const g=group(root,side*4.56,0,z,-side*Math.PI/2)
-  box(g,m.plaster,0,y*.5,-1.93,width,y,3.82,.047)
+  const shell=box(g,m.plaster,0,y*.5,-1.93,width,y,3.82,.047)
+  // Subdivide only the exposed render coat. Reuse the wall UV origin.
+  const uv=shell.geometry.attributes.uv
+  const offset=uv.getX(Math.floor(uv.count*4/6))%1
+  mesh(g,patch(Math.ceil(width*16),48,(u,v)=>{
+    const a=u*(width-.087),b=v*(y-.085)
+    return [a-(width-.087)/2,b+.042,-.001,a/3.3+offset,b/3.3+offset]
+  }),m.renderCoat)
   box(g,m.base,0,.226,-.08,width+.04,.47,.37,.027)
   box(g,m.dark,0,y-.226,.03,width,.155,.34)
   for(let i=0;i<4;i++){
@@ -244,9 +280,15 @@ function cottage(root,m,side,z,width,y,eaves){
         box(bay,m.weather,x,mid+height*.5*s,.114,1.5,.101,.167)
       }
     }
+    if(i===1){
+      const slit=mesh(g,new T.PlaneGeometry(.004,2.21),m.lamp,x+(width>12?-1.42:0),1.27,.074)
+      slit.castShadow=false
+    }
     const xx=x-width/8
     cylinder(g,m.wood,xx,y*.5,.094,.112,y,.095)
     beam(g,m.dark,[xx,y-.82,.12],[xx,y-.19,.77],.06)
+    fissure(g,m,xx,.48,.203,.64+.12*i,x)
+    if(i===2)cobweb(g,m,xx+.083,y-.33,.178,.32)
   }
   for(let i=0;i<Math.ceil(width/.68);i++)
     box(g,m.base,i*.68-width*.5+.32,.061,.412,.657,rnd(.125,.21),.48,.044)
@@ -258,6 +300,7 @@ function cottage(root,m,side,z,width,y,eaves){
   })
 }
 export function architecture(root,m){
+  facadeDetail(m)
   gate(root,m)
   const eaves=[]
   inn(root,m,eaves)

@@ -25,6 +25,7 @@ export function ground(scene,m){
   const street=group(scene)
   const sample=heightSampler(m.road.displacementMap.image)
   const field=[],depth=new Float32Array((NX+1)*(NZ+1))
+  const seam=new Float32Array(depth.length)
   const g=patch(NX,NZ,(a,b)=>{
     const x=(a-.5)*W,z=Z-b*D
     const u=x/2.53+.028*sin(z*1.37)+.032*sin(2.1*x+.7*z)
@@ -32,9 +33,17 @@ export function ground(scene,m){
     const mix=smooth(-.24,.24,sin(1.28*z+.35*x)+.67*cos(1.77*x-.58*z)+.24*cos(4.1*z))
     const height=sample(u,v)*(1-mix)+mix*sample(u*1.13+.51,v*.92+.36)
     const shoulder=smooth(2.48,3.32,abs(x)+.115*sin(3.4*z)+.07*sin(6*x-8*z))
-    const undulation=.009*sin(2.56*x+z*.8)*cos(3.09*z)+.005*cos(3.54*x-2.1*z)
+    // Break a few low stone edges and sink the two worn wheel paths into
+    // the actual surface. Both the puddle mask and CPU collisions use this.
+    const line=abs(x-.057*sin(.68*z)-.035*cos(z*1.65))
+    const rut=(1-smooth(.026,.15,abs(line-.754)))*(.54+.46*cos(2.36*z))
+    const cuts=1-smooth(.295,.54,height)
+    const chip=cuts*(.5+.5*cos(64*x+z*91)*sin(z*7))
+    const undulation=.009*sin(2.56*x+z*.8)*cos(3.09*z)+.005*cos(3.54*x-2.1*z)-.004*rut-.008*chip
+    seam[field.length/3]=cuts
     const dry=undulation+.041*(height-.615)
-    const mud=-.009+.006*cos(3*x+z)*sin(6.4*z)+.003*cos(27*x+14*z)
+    const gutter=1-smooth(.09,.29,abs(abs(x)-3.25+.093*sin(z*3)))
+    const mud=-.009-.012*gutter+.006*cos(3*x+z)*sin(6.4*z)+.003*cos(27*x+14*z)
     const water=-.0065
     const covered=1-smooth(water-.012,water+.004,dry)
     const paving=T.MathUtils.lerp(dry,Math.max(water,dry),covered)
@@ -50,6 +59,20 @@ export function ground(scene,m){
     n.fromBufferAttribute(normal,j).lerp(up,.55).normalize()
     normal.setXYZ(j,n.x,n.y,n.z)
   }
+  // Interior vertices can be skipped once relief is subpixel. Keep all
+  // samples along shared edges, so different densities meet without cracks.
+  function coarseStrip(row){
+    const index=[],stride=NX+1
+    for(let j=0;j<75;j+=3)for(let x=0;x<NX;x+=2){
+      const a=(j+row)*stride+x,b=a+3*stride
+      if(j===0)index.push(a,b,a+1,a+1,b,a+2)
+      else index.push(a,b,a+2)
+      if(j===72)index.push(b,b+1,a+2,b+1,b+2,a+2)
+      else index.push(b,b+2,a+2)
+    }
+    return new T.Uint32BufferAttribute(index,1)
+  }
+  const strips=[]
   // Chunk the continuous grid into strips without splitting its shared normals.
   // Only the index ranges change so seams stay identical across culling boundaries.
   for(let row=0;row<NZ;row+=75){
@@ -59,7 +82,19 @@ export function ground(scene,m){
     strip.setDrawRange(6*NX*row,6*NX*75)
     const z=Z-D*(1-(row+37.5)/NZ)
     strip.boundingSphere=new T.Sphere(new T.Vector3(0,0,z),Math.hypot(W/2,D*37.5/NZ,.15))
-    mesh(street,strip,m.road).name='paving-and-earth-'+row
+    const paving=mesh(street,strip,m.road)
+    paving.name='paving-and-earth-'+row
+    const distant=new T.BufferGeometry()
+    for(const [key,attr] of Object.entries(g.attributes))distant.setAttribute(key,attr)
+    distant.setIndex(coarseStrip(row))
+    distant.boundingSphere=strip.boundingSphere
+    strips.push({paving,strip,distant,z})
+  }
+  street.updateDetail=camera=>{
+    for(const {paving,strip,distant,z} of strips){
+      const threshold=paving.geometry===strip?12.6:11.4
+      paving.geometry=Math.abs(camera.position.z-z)<threshold?strip:distant
+    }
   }
   // Barycentric interpolation matches the diagonal used by PlaneGeometry.
   const interpolate=(x,z,read)=>{
@@ -70,6 +105,8 @@ export function ground(scene,m){
   }
   const top=i=>pos.getY(i),water=i=>depth[i]
   street.elevation=(x,z)=>interpolate(x,z,top)
+  const seamValue=i=>seam[i]
+  street.seam=(x,z)=>interpolate(x,z,seamValue)>.44
   street.pooled=(x,z)=>interpolate(x,z,water)>.001
   return street
 }
@@ -143,9 +180,10 @@ export function verge(root,m,elevation){
   }
   mesh(root,geo,straw)
   const stone=Array.from({length:8},(_,i)=>chipped(i*4.71,1+i%2))
+  const grit=Array.from({length:4},(_,i)=>chipped(i*4.71,0))
   for(let i=0;i<780;i++){
     const x=rnd(2.74,4.17)*(i%2?1:-1),z=rnd(-24,3),size=.008+.065*rnd()**2
-    const obj=mesh(root,stone[i%8],m.pebble,x,elevation(x,z),z)
+    const obj=mesh(root,size<.033?grit[i%4]:stone[i%8],m.pebble,x,elevation(x,z),z)
     obj.scale.set(size,size*rnd(.29,.72),size*rnd(.6,1.36))
     obj.rotation.set(rnd(-.2,.2),rnd(0,TAU),rnd(-.23,.23))
   }

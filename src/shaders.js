@@ -32,14 +32,36 @@ const color={
  diffuseColor.rgb*=.55+.8*oxide+.17*n2(w*21.);
  diffuseColor.rgb*=.78+.32*streak;
  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.38,.68,.18),moss);
- diffuseColor.rgb*=.5+.5*smoothstep(.0,1.12,w.y);`,
+ float dampBase=1.-smoothstep(.06,.84,w.y+.26*oxide-.13*streak);
+ float spores=smoothstep(.34,.71,damp*.53+.47*n2(w*39.));
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.38,.43,.33)+spores*vec3(.21,.28,.045),dampBase);
+ diffuseColor.rgb*=.88+.24*smoothstep(.26,.69,texture2D(map,vMapUv).r*1.84);`,
  timber:`
  diffuseColor.rgb*=vec3(.79,.98,1.11)*(.68+.58*n2(vec2(vPlace.x*1.7+vPlace.z*2.,vPlace.y*.85)));
- diffuseColor.rgb*=mix(.46,1.,smoothstep(.04,.65,vPlace.y));`,
+ float lower=1.-smoothstep(.11,.91,vPlace.y-.24*n2(vPlace.xz*5.4));
+ vec2 fibres=vMapUv*vec2(177.,4.8);
+ float split=smoothstep(.78,.965,n2(fibres+vec2(.035*sin(fibres.y*9.),0.)));
+ float dampWood=lower*(.33+.44*n2(vMapUv*vec2(35.,4.)));
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.27,.35,.25),dampWood);
+ diffuseColor.rgb*=1.-split*.62*(1.-smoothstep(1.,2.5,fwidth(fibres.x)));`,
  plaster:`
  float dirt=fractal(vPlace.zy*vec2(.69,.34));
  diffuseColor.rgb*=.51+.49*dirt;
- diffuseColor.rgb*=mix(vec3(.19,.16,.1),vec3(1.),smoothstep(.05,1.2,vPlace.y+.39*dirt));`,
+ vec2 lime=vec2(vPlace.z+vPlace.x,vPlace.y);
+ float stain=n2(lime*vec2(13.,.79))*.63+.37*n2(lime*vec2(47.,3.2));
+ float capillary=1.-smoothstep(.34,.97,vPlace.y+.35*dirt-.25*stain);
+ float splatter=smoothstep(.57,.71,n2(lime*103.)*.71+.29*stain);
+ float run=smoothstep(.57,.79,stain)*smoothstep(1.25,3.36,lime.y);
+ diffuseColor.rgb*=1.-run*.38;
+ diffuseColor.rgb*=mix(vec3(1.),vec3(.63,.51,.35)*(1.-.64*splatter),capillary);
+ diffuseColor.rgb*=.76+.24*smoothstep(.21,.67,lime.y);
+ `,
+ tile:`
+ vec2 pitch=vec2(vPlace.z+vPlace.x,vPlace.y);
+ float variation=n2(pitch*vec2(4.,2.));
+ float wetEdge=smoothstep(.58,.82,.66*variation+.34*n2(pitch*44.));
+ diffuseColor.rgb*=vec3(.86,.92,.99)*(.79+.45*variation);
+ diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.52,.59,.27),wetEdge*.79);`,
  road:`
  vec2 q=vPlace.xz;
  float macro=fractal(q*vec2(.92,.58)+9.);
@@ -57,7 +79,10 @@ const color={
  diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,altUV).rgb,altMix);
  diffuseColor.rgb*=vec3(.74,.811,.844)*(.46+macro*.76)*(1.-puddle*.43);
  diffuseColor.rgb=mix(diffuseColor.rgb,dirt*(.44+.39*macro),grime);
- diffuseColor.rgb*=1.-.4*pool;
+ float drain=1.-smoothstep(.05,.28,abs(abs(q.x)-3.25+.093*sin(q.y*3.)));
+ float fines=smoothstep(.6,.86,n2(q*84.))*(1.-smoothstep(.34,.55,height));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.092,.065,.037),fines*.46);
+ diffuseColor.rgb*=1.-.4*pool-.19*drain*grime;
  puddle=max(puddle,pool);`
 }
 const wetness = `
@@ -107,7 +132,7 @@ const reflection = `
  outgoingLight*=1.-.69*occlusion;`
 export function age(m,kind,mirror) {
   if(!color[kind])return m
-  m.customProgramCacheKey=()=>kind
+  m.customProgramCacheKey=()=>m.userData.marks?'tabletop':kind
   m.onBeforeCompile=s=>{
     const after=(key,code)=> '#include <'+key+'>\n'+code+'\n'
     s.vertexShader='varying vec3 vPlace;\n'+s.vertexShader.replace('#include <project_vertex>',after('project_vertex',world))
@@ -117,6 +142,14 @@ export function age(m,kind,mirror) {
         float rubbed=1.-smoothstep(.035,.27,max(face.x,max(face.y,face.z))-.68);
         float wear=n2(vPlace.xy*14.+vPlace.zy*22.);
         diffuseColor.rgb+=vec3(.063,.037,.018)*rubbed*smoothstep(.37,.71,wear);`))
+    }
+    if(m.userData.marks){
+      s.uniforms.marks={value:m.userData.marks}
+      s.fragmentShader='uniform sampler2D marks;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 top=mat2(.99281,-.11971,.11971,.99281)*(vPlace.xz+vec2(2.435,3.14));
+        vec3 mark=texture2D(marks,.5+top*vec2(.66667,-1.)).rgb;
+        diffuseColor.rgb*=mix(vec3(1.),mark,.87*smoothstep(.745,.761,vPlace.y));`)
     }
     if(kind==='road'){
       Object.assign(s.uniforms,wind.uniforms,mirror,{stoneHeight:{value:m.displacementMap}})

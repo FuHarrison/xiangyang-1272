@@ -110,6 +110,9 @@ function leafBlade(red=false){
   indices.push(0,2,1,0,3,2)
   for(const i of [1,4])indices.push(i,i+1,i+3,i+3,i+1,i+4,i+1,i+2,i+4,i+4,i+2,i+5)
   indices.push(7,8,10,8,9,10)
+  const uv=[]
+  for(let j=0;j<p.length;j+=3)uv.push(.5+p[j]*(red?.86:1.07),p[j+1])
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(c,3))
   geo.setIndex(indices);geo.computeVertexNormals()
@@ -146,7 +149,7 @@ function foliage(random,red,sources){
     }
     const geo=leafBlade(red)
     geo.setAttribute('flexibility',new T.InstancedBufferAttribute(new Float32Array(weights),2))
-    const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
+    const mat=new T.MeshLambertMaterial({map:detachedBlade(red).mat.map,side:T.DoubleSide,vertexColors:true,alphaTest:.4,color:new T.Color(1.22,1.24,1.26)})
     const leaves=new T.InstancedMesh(geo,mat,matrices.length)
     for(let i=0;i<matrices.length;i++){
       leaves.setMatrixAt(i,matrices[i])
@@ -257,6 +260,23 @@ function plantingBed(root,m,wood,leaves,random,ground,red){
     }
     wood.limb(nodes,12,13,0,0)
   }
+  // Secondary root tips grow through the border into the adjoining soil.
+  // Use a separate seed so no additions change the existing branch layout.
+  const tips=growWood(randomSequence(red?35:135))
+  for(let i=0;i<5;i++){
+    const nodes=[]
+    for(let j=0;j<=8;j++){
+      const r=size*(.12+.164*j)
+      const a=(red?Math.PI:0)+.43*(i-2)+.073*sin(j*2+i)
+      const x=r*cos(a),z=r*sin(a)
+      const y=h(x,z)+.02*sin(j*.9+i)+.018-.005*j
+      nodes.push([x,y,z,size*(.055-.0063*j)])
+    }
+    tips.limb(nodes,8,19,0,0)
+  }
+  const tendrils=mesh(root,tips.geometry(),m.elmBark)
+  tendrils.castShadow=false
+  tendrils.layers.set(1)
   const border=new T.Group()
   const stones=Array.from({length:5},(_,i)=>chipped(7*i+3,2,.68))
   for(let k=0;k<18;k++){
@@ -290,6 +310,20 @@ function plant(scene,m,elevation,site,red,sources){
   const trunk=mesh(root,wood.geometry(),bark)
   trunk.name=red?'tallow-wood':'elm-wood'
   animateTree(trunk)
+  const scars=new T.InstancedMesh(chipped(8,2,.86),bark,5)
+  // Knots have no flexibility attributes and use a static bark material.
+  scars.material=bark.clone()
+  scars.material.vertexColors=false
+  const mark=new T.Object3D()
+  const nodules=red?[[-.193,.94,.018,.047],[-.29,1.28,.097,.052],[-.19,1.01,-.081,.046],[-.475,2.16,.065,.04],[-.098,.35,.092,.053]]:
+    [[-.18,1.19,.259,.084],[-.104,1.13,.283,.055],[-.26,1.32,.189,.073],[.095,1.58,.09,.051],[.215,.36,.143,.075]]
+  nodules.forEach(([x,y,z,s],i)=>{
+    mark.position.set(x,y,z);mark.scale.set(s,s*1.43,s*.74);mark.rotation.set(.29,i,.45)
+    mark.updateMatrix();scars.setMatrixAt(i,mark.matrix)
+  })
+  scars.receiveShadow=true
+  scars.layers.set(1)
+  root.add(scars)
   const detail=leaves.crown(root)
   let far=false
   return camera=>{
