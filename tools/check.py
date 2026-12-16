@@ -54,9 +54,12 @@ with sync_playwright() as pw:
             name=label if idx==0 else label+'-plus-2s'
             (out/(name+'.png')).write_bytes(base64.b64decode(shot.pop('png')))
         assert shots[0]['pose']==shots[1]['pose']
-        result['windFrames']=shots
-        result['snapshotIntervalMs']=round(shots[1]['timestamp']-shots[0]['timestamp'],2)
+        if label=='opening':
+            result['windFrames']=shots
+            result['snapshotIntervalMs']=round(shots[1]['timestamp']-shots[0]['timestamp'],2)
         result.setdefault('captures',{})[label]=shots
+        if label=='notice':
+            assert shots[0]['paperEdge']!=shots[1]['paperEdge'],'paper did not move'
         print('wind pair',shots,flush=True)
     def sample(ms):
         return page.evaluate("""async ms=>{
@@ -109,6 +112,7 @@ with sync_playwright() as pw:
         result['loaded']=page.evaluate("window.review.loaded")
         all_views=["opening","inn","brazier","gate","street","embers","rear-east","rear-west","flag","sun","alley","tea"]+['elm','roots','leaves']
         all_views+=['autumn','drips','tallow','shutters','eaves']
+        all_views+=['notice','shop','luggage','coins','wine','water']
         indexes=[15,16,17,0,3,5,9] if '--nature' in sys.argv else [12,13,14,3,0,5] if '--tree' in sys.argv else range(len(all_views))
         details=[
             ('opening',0),('tea',[-1.33,1.21,-2.88,1.36,-.32,43]),
@@ -123,11 +127,13 @@ with sync_playwright() as pw:
             ('paving',[.72,.54,-6.8,.04,-.39,52]),('drips',16),('sun',9)
         ]
         jobs=details if '--detail' in sys.argv else [(all_views[n],n) for n in indexes]
+        if '--story' in sys.argv:
+            jobs=[(all_views[i],i) for i in (0,20,21,22,23,24,25,2,5,9,15)]
         if '--budget' in sys.argv:
             jobs=[('opening',0),('embers',5),('autumn',15),('shutters',18),('eaves',19)]
         # Warm the shaders, environment and representative cameras before
         # collecting the first timed sample. Do not change simulation time.
-        if '--budget' in sys.argv or '--detail' in sys.argv:
+        if any(option in sys.argv for option in ('--budget','--detail','--story')):
             for target in (0,5,15,0):
                 page.evaluate('i=>window.review.view(i)',target)
                 page.wait_for_timeout(850)
@@ -135,6 +141,8 @@ with sync_playwright() as pw:
             page.evaluate("i=>window.review.view(i)",i)
             page.wait_for_timeout(1600 if polish else (1150 if isinstance(i,int) and i<6 else 480))
             paired=(i in (15,16,17) and '--nature' in sys.argv) or (i in (12,14) and '--tree' in sys.argv) or (i==0 and '--wind' in sys.argv)
+            if i==20 and '--story' in sys.argv and '--wind' in sys.argv:
+                paired=True
             if paired:
                 capture_pair(name)
                 record()
@@ -159,6 +167,18 @@ with sync_playwright() as pw:
             x,_,z=result['elmLimit'][:3]
             result['elmClearance']=((x+3.49)**2+(z+26.36)**2)**.5
             assert result['elmClearance']>=.629
+        if '--story' in sys.argv:
+            result['exitDistances']={}
+            for i in range(20,26):
+                page.evaluate('i=>window.review.view(i)',i)
+                x,_,z=page.evaluate('window.review.pose()')[:3]
+                page.keyboard.down('s')
+                page.wait_for_timeout(260)
+                page.keyboard.up('s')
+                xx,_,zz=page.evaluate('window.review.pose()')[:3]
+                distance=((xx-x)**2+(zz-z)**2)**.5
+                result['exitDistances'][all_views[i]]=round(distance,3)
+                assert distance>.05,all_views[i]+' is blocked'
         page.keyboard.press('h')
         page.locator('#home').click()
         page.keyboard.down('w')

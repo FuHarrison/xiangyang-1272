@@ -1,3 +1,4 @@
+import {leaveChange} from './story.js'
 import {wind} from './wind.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {verge} from './terrain.js'
@@ -67,9 +68,10 @@ function stool(p,m,x,z,turned){
   box(g,m.wood,0,.161,0,w-.103,.061,.068)
 }
 function table(root,m,contact){
-  const g=group(root,-2.435,0,-3.14,-.12)
+  const g=group(root,-2.435,0,-3.14,-.12),heights=[]
   for(let i=0;i<5;i++){
     const y=.722+rnd(-.004,0)
+    heights.push(y+.042)
     box(g,m.tabletop,0,y,(i-2)*.192,1.48,.084,.188,.022)
     for(const s of [-1,1])cylinder(g,m.tenon,s*.627,y+.041,(i-2)*.192,.011,.006,.011,10)
   }
@@ -115,6 +117,7 @@ function table(root,m,contact){
     const h=.053+.017*Math.sin(x*17),r=h<.046?.034+.027*(h-.022)/.024:.061+.012*(h-.046)/.041
     lathe(g,m.tea,x,.765+h,z,[[r,.002],[r-.002,0],[0,0]],48)
   }
+  leaveChange(g,m,heights)
   contact(-2.42,-3.14,3,1.67)
   contact(-2.354,-3.17,.562,.39,.769)
   stool(root,m,-2.69,-1.91,false)

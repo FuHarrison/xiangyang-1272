@@ -1,3 +1,5 @@
+import {staticShadows} from './shadowCache.js'
+import {streetStory} from './story.js'
 import {understory} from './understory.js'
 import {runoff} from './runoff.js'
 import {leafFall} from './leafFall.js'
@@ -27,11 +29,13 @@ async function init(){
     document.querySelector('#load small').textContent='載入材質　'+n+' / 23'
   })
   const sunlight=lighting(renderer,scene)
+  const fixed=staticShadows(renderer,scene,sunlight)
   const model=new T.Group()
   const street=ground(scene,m)
   const eaves=architecture(model,m)
   const animate=props(scene,model,m,street.elevation)
-  batch(model,scene)
+  const {updateNotice,noticeEdge}=streetStory(scene,model,m,street)
+  batch(model,fixed)
   const trees=plantTrees(scene,m,street.elevation)
   mirror.uniforms.groundOcclusion={value:groundOcclusion(renderer,scene,street)}
   const updatePlants=understory(scene,street)
@@ -41,7 +45,8 @@ async function init(){
   dust(scene,sunlight)
   const guide=controls(camera,renderer.domElement,review)
   if(!review){
-    const shots={tea:11,fire:5,elm:12,roots:13,autumn:15,drips:16,window:18,eaves:19}
+    const shots={tea:11,fire:5,elm:12,roots:13,autumn:15,drips:16,window:18,eaves:19,
+      notice:20,shop:21,luggage:22,coins:23,wine:24,water:25}
     for(const [name,id] of Object.entries(shots))if(query.has(name))guide.view(id)
   }
   const post=finish(renderer,scene,camera,sunlight)
@@ -62,6 +67,7 @@ async function init(){
     last=now
     guide.tick(dt,now)
     wind.update(t)
+    updateNotice(camera)
     trees.update(camera)
     updatePlants(camera)
     street.updateDetail(camera)
@@ -82,7 +88,9 @@ async function init(){
   document.getElementById('load').hidden=true
   if(review)window.review={...guide,loaded,
     weather:()=>({time:wind.time,gust:wind.gust,travel:wind.travel,direction:[wind.x,wind.z],
-      sun:sunlight.intensity,cloudCover:wind.cloud,nature:{...nature},frame,pose:guide.pose()}),
+      sun:sunlight.intensity,cloudCover:wind.cloud,
+      paperEdge:noticeEdge(),
+      nature:{...nature},frame,pose:guide.pose()}),
     sample(ms){
     return new Promise(resolve=>{
       const start=performance.now(),f0=frame
