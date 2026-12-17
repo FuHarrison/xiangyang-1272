@@ -52,6 +52,9 @@ export function lighting(renderer,scene){
   renderer.toneMappingExposure=1.3
   scene.fog=new T.FogExp2(0xb5a39b,.0116)
   const sky=atmosphere(),dome=new T.Scene()
+  // Let opaque walls and roof silhouettes write depth first. The full
+  // procedural cloud shader then runs only through gaps in the skyline.
+  sky.renderOrder=1000
   dome.add(sky)
   const pmrem=new T.PMREMGenerator(renderer)
   scene.environment=pmrem.fromScene(dome,0,.1,100,{size:128}).texture

@@ -123,6 +123,7 @@ with sync_playwright() as pw:
         all_views=["opening","inn","brazier","gate","street","embers","rear-east","rear-west","flag","sun","alley","tea"]+['elm','roots','leaves']
         all_views+=['autumn','drips','tallow','shutters','eaves']
         all_views+=['notice','shop','luggage','coins','wine','water']
+        all_views+=['tower','arch','rings','masonry','lane','skyline']
         indexes=[15,16,17,0,3,5,9] if '--nature' in sys.argv else [12,13,14,3,0,5] if '--tree' in sys.argv else range(len(all_views))
         details=[
             ('opening',0),('tea',[-1.33,1.21,-2.88,1.36,-.32,43]),
@@ -142,11 +143,18 @@ with sync_playwright() as pw:
         if '--cinema' in sys.argv:
             jobs=[(all_views[i],i) for i in (0,4,5,15,14,3,11,9)]
             jobs.append(('reflections',[.28,.73,-1.47,-.39,-.31,48]))
+        if '--heritage' in sys.argv:
+            jobs=[(all_views[i],i) for i in (0,26,27,28,29,30,31,19,10,3,15,5)]
+            jobs.extend([
+                ('lane-north',[3.46,1.47,-27.32,-2.31,.012,64]),
+                ('lane-south',[2.82,1.38,-24.21,-.91,.11,65]),
+                ('return',[.88,1.49,-23.09,-3.12,.17,62]),
+            ])
         if '--budget' in sys.argv:
             jobs=[('opening',0),('embers',5),('autumn',15),('shutters',18),('eaves',19)]
         # Warm the shaders, environment and representative cameras before
         # collecting the first timed sample. Do not change simulation time.
-        if any(option in sys.argv for option in ('--budget','--detail','--story','--cinema')):
+        if any(option in sys.argv for option in ('--budget','--detail','--story','--cinema','--heritage')):
             for target in (0,5,15,0):
                 page.evaluate('i=>window.review.view(i)',target)
                 page.wait_for_timeout(850)
@@ -212,7 +220,7 @@ with sync_playwright() as pw:
             result['moving']=sample(14900)
             page.wait_for_timeout(420)
             result['tourEnd']=page.evaluate('window.review.pose()')
-            if '--cinema' in sys.argv:
+            if '--cinema' in sys.argv or '--heritage' in sys.argv:
                 assert result['moving']['maxFocus']>.98
                 assert not any(v['maxFocus'] for v in result['views'])
                 assert page.evaluate('window.review.focus.x')==0
@@ -235,7 +243,7 @@ with sync_playwright() as pw:
         result['endWeather']=page.evaluate("window.review.weather()")
         page.locator('#hide').click()
         result['hidden']=not page.locator('nav').is_visible()
-        if '--cinema' in sys.argv:
+        if '--cinema' in sys.argv or '--heritage' in sys.argv:
             assert not [msg for msg in notes if msg[0]!='warning'],notes
             assert result['hidden'] and all(v['glError']==0 for v in result['views'])
             assert not result.get('moving',{}).get('glError',0)

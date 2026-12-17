@@ -32,9 +32,11 @@ async function init(){
   const fixed=staticShadows(renderer,scene,sunlight)
   const model=new T.Group()
   const street=ground(scene,m)
-  const {eaves,porch}=architecture(model,m)
+  const {eaves,porch,finish:finishBuildings}=architecture(model,m)
   const animate=props(scene,model,m,street.elevation,porch)
   const {updateNotice,noticeEdge}=streetStory(scene,model,m,street,porch)
+  // Apply new trim after seeded street placements, before the shadow bake.
+  finishBuildings()
   batch(model,fixed)
   const trees=plantTrees(scene,m,street.elevation)
   mirror.uniforms.groundOcclusion={value:groundOcclusion(renderer,scene,street)}
@@ -46,7 +48,8 @@ async function init(){
   const guide=controls(camera,renderer.domElement,review)
   if(!review){
     const shots={tea:11,fire:5,elm:12,roots:13,autumn:15,drips:16,window:18,eaves:19,
-      notice:20,shop:21,luggage:22,coins:23,wine:24,water:25}
+      notice:20,shop:21,luggage:22,coins:23,wine:24,water:25,
+      tower:26,gate:27,rings:28,masonry:29,lane:30,skyline:31}
     for(const [name,id] of Object.entries(shots))if(query.has(name))guide.view(id)
   }
   const post=finish(renderer,scene,camera,sunlight,mirror.uniforms.impacts,guide.focus)

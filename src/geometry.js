@@ -106,12 +106,14 @@ export function batch(source,scene){
   // Objects smaller than the shadow texel or reflected ripple width are
   // visible at full detail only to the main camera. The larger supporting
   // surfaces provide their silhouettes to the other two passes.
-  function optimize(o,geo){
+  function microDetail(geo){
     const p=geo?.parameters
-    const micro=o.material.userData.fine || geo?.type==='TorusGeometry'
+    return geo?.type==='TorusGeometry'
       || (geo?.type==='CylinderGeometry' && Math.max(p.radiusTop,p.radiusBottom)<.043)
       || (geo?.type==='RoundedBoxGeometry' && Math.min(p.width,p.height,p.depth)<.032)
-    if(micro){
+  }
+  function optimize(o,geo){
+    if(o.material.userData.fine || microDetail(geo)){
       o.layers.set(1)
       o.castShadow=false
     }
@@ -119,7 +121,11 @@ export function batch(source,scene){
   for(const [m,sets] of byMat){
     const singles=[],fine=[]
     for(const [geo,list] of sets){
-      if(list.length>=5){
+      // A handful of low-poly pegs or rafters cost more as separate draws
+      // than when folded into the material's existing static vertex buffer.
+      const repeated=list.length>=5
+      const vertices=(geo.index?.count ?? geo.attributes.position.count)*list.length
+      if(repeated && (sets.size===1 || vertices>=5400)){
         const item=new T.InstancedMesh(geo,m,list.length)
         list.forEach((o,i)=>item.setMatrixAt(i,o.matrixWorld))
         item.castShadow=list[0].castShadow
@@ -136,7 +142,7 @@ export function batch(source,scene){
         // Keep thin unique rafters out of the shadow and reflection passes too.
         const r=geo.parameters
         const small=geo.type==='CylinderGeometry' && Math.max(r.radiusTop,r.radiusBottom)<.043
-        if(small)fine.push(g)
+        if(small || (repeated && microDetail(geo)))fine.push(g)
         else singles.push(g)
       }
     }

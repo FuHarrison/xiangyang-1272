@@ -1,3 +1,5 @@
+import {gateWood,gateFinish,towerFinish,tileCourses} from './heritage.js'
+import {sideCourt,skyline} from './outskirts.js'
 import {facadeDetail,tileEnd,pin,cobweb,fissure} from './facade.js'
 import * as T from 'three'
 import {mesh,group,box,beam,cylinder,ring,patch,rnd} from './geometry.js'
@@ -15,11 +17,12 @@ function roof(p,m,y,w,d,h,lift=.27,hip=.12,drip){
     if(drip){
       // Timber soffit, facing down between the roll tiles and the rafters.
       mesh(g,patch(38,4,(u,v)=>{
-        const [x,y,z]=point(u,.34*(1.-v))
+        const [x,y,z]=point(u,.64*(1.-v))
         return [x,y-.053,z,u*w*.61,v*.75]
       }),m.soffit)
     }
     const rows=Math.ceil(w/.162)
+    if(drip && g===sides[0])tileCourses(g,m,point,rows,w)
     for(let i=0;i<=rows;i++){
       const u=i/rows
       let [x,dy,z]=point(u,0)
@@ -94,7 +97,7 @@ function bracket(g,m,x,y,z){
     for(const j of [-1,1])box(g,m.dark,x+j*(.12+i*.122),y+i*.152+.091,z+i*.114,.114,.10,.19)
   }
 }
-function tower(root,m){
+function tower(root,m,details){
   const g=group(root,1.05,0,-32.6)
   for(let i=0;i<2;i++){
     const y=i===0?8.29:11.84
@@ -125,17 +128,25 @@ function tower(root,m){
     }
     for(const yy of [.31,.82])box(g,m.wood,0,y+yy,d+.25,w+.27,.1,.124)
     for(let j=0;j<34;j++)box(g,m.wood,(j/33-.5)*w,y+.49,d+.26,.068,.88,.07)
-    roof(g,m,top,w+3.06,d+.91,i===0?1.57:2.54,.327,2.20)
+    const rise=i===0?1.57:2.54
+    roof(g,m,top,w+3.06,d+.91,rise,.327,2.20)
+    details.push(()=>towerFinish(g,m,top,w,d,rise,i===1))
   }
 }
-function gate(root,m){
+function gate(root,m,details){
   const g=group(root,.61,0,-29)
   const R=2.23, spring=3.38
   // The wall is open through the arch. Course UVs run across the entire span.
   for(const sign of [-1,1]){
-    mesh(g,patch(110,65,(u,v)=>{
-      const x=sign*(R+(sign>0?u:1-u)*(25-R)),y=v*8.52
-      return [x,y,.21*(1-v)+.014*Math.sin(x*4+y),x/3.32+.083*Math.sin(x*1.14)*Math.cos(y*.54),y/3.32+.005*Math.sin(x*2)]
+    // Concentrate vertices at eye level beside the arch. The existing PBR
+    // height map now displaces the actual mortar line and chipped brick faces.
+    mesh(g,patch(160,132,(u,v)=>{
+      const t=sign>0?u:1-u
+      const split=130/160,near=5.25
+      const offset=t<split?t*near/split:near+(t-split)/(1-split)*(25-R-near)
+      const x=sign*(R+offset),y=v*8.52
+      const wear=.018*Math.sin(2.3*x+1.78*y)*Math.cos(4.12*x-y)*Math.sin(Math.PI*v)
+      return [x,y,.21*(1-v)+.014*Math.sin(x*4+y)+wear,x/3.32+.083*Math.sin(x*1.14)*Math.cos(y*.54),y/3.32+.005*Math.sin(x*2)]
     }),m.wall)
     box(g,m.wall,sign*13.64,4.23,-1.55,22.85,8.5,3,.06)
     for(let i=0;i<8;i++){
@@ -148,10 +159,11 @@ function gate(root,m){
     return [x,y,.21*(1-y/8.52),x/3.32,y/3.32]
   }),m.wall)
   box(g,m.dark,0,2.95,-.41,4.64,5.94,.36)
+  const planks=[gateWood(m.wood),gateWood(m.weather)]
   for(let i=0;i<18;i++){
     const x=R*(2*(i+.5)/18-1)
     const h=spring+Math.sqrt(R*R-x*x)+.19
-    box(g,i%5===1?m.weather:m.wood,x,h*.5,-.056,2*R/18-.012,h,.155,.018)
+    box(g,planks[i%5===1?1:0],x,h*.5,-.056,2*R/18-.012,h,.155,.018)
   }
   for(const j of [1.04,3.29,4.56]){
     const w=j>4?3.68:4.43
@@ -160,8 +172,7 @@ function gate(root,m){
   }
   box(g,m.iron,0,2.67,.063,.066,5.34,.049)
   for(const s of [-1,1]){
-    ring(g,m.edge,s*.38,1.72,.178,.13,.031,true)
-    box(g,m.iron,s*.38,1.83,.119,.26,.28,.079)
+    box(g,m.iron,s*.38,1.83,.056,.26,.28,.079)
   }
   for(let i=0;i<19;i++){
     const a=(i+.5)*Math.PI/19
@@ -203,7 +214,8 @@ function gate(root,m){
       const s=rnd(.039,.091)*(1-.34*j/count);leaf.scale.set(s,s,s);leaf.rotation.set(rnd(-.6,.5),rnd(-.9,.9),rnd(-1.28,1.28))
     }
   }
-  tower(root,m)
+  tower(root,m,details)
+  details.push(()=>gateFinish(g,m,R,spring))
 }
 function inn(root,m,eaves){
   const g=group(root,-4.45,0,-4.5,Math.PI/2)
@@ -307,7 +319,8 @@ function cottage(root,m,side,z,width,y,eaves){
 }
 export function architecture(root,m){
   facadeDetail(m)
-  gate(root,m)
+  const details=[]
+  gate(root,m,details)
   const eaves=[]
   const porch=inn(root,m,eaves)
   cottage(root,m,1,-3.62,14.1,3.58,eaves)
@@ -319,15 +332,20 @@ export function architecture(root,m){
   for(const side of [-1,1]){
     for(const [z,w,h] of [[4.15,5.74,3.36],[-26.78,5.44,2.73],[-10.8,1.57,2.85]]){
       const g=group(root,side*4.89,0,z,-side*Math.PI/2)
-      box(g,m.plaster,0,h*.5-.075,-.45,w,h+.15,1.04,.04)
-      box(g,m.base,0,.18,.03,w,.53,.28,.03)
+      // Reuse the original panels at the back of the recessed courtyard.
+      const court=side===1 && z===-26.78
+      const wall=court?group(g,0,0,-5.15):g
+      box(wall,m.plaster,0,h*.5-.075,-.45,w,h+.15,1.04,.04)
+      box(wall,m.base,0,.18,.03,w,.53,.28,.03)
+      if(court)details.push(()=>sideCourt(g,m,w,h))
       box(g,m.dark,0,h-.08,.02,w,.17,.34)
       if(w<2)continue
       roof(group(g,0,0,-.53),m,h+.034,w+.25,1.16,.59,.085)
       for(const x of [-1.85,0,1.85])cylinder(g,m.dark,x,h*.5,.099,.077,h,.07)
       for(const x of [-.92,.92]){
-        lattice(g,m,x,1.61,.135,1.23,1.13,7)
-        box(g,m.weather,x,.99,.135,1.37,.09,.21)
+        const bay=court && x>0?wall:g
+        lattice(bay,m,x,1.61,.135,1.23,1.13,7)
+        box(bay,m.weather,x,.99,.135,1.37,.09,.21)
       }
     }
   }
@@ -349,5 +367,8 @@ export function architecture(root,m){
   for(const y of [.31,2.51,2.83])box(back,m.dark,0,y,.212,2.22,.157,.21)
   for(let j=0;j<2;j++)box(back,m.hewn,0,.055+.11*j,.48-j*.13,2.41-j*.26,.145,.85-.28*j,.035)
   roof(group(back,0,0,-.84),m,3.59,13,2.16,1.41)
-  return {eaves,porch}
+  return {eaves,porch,finish:()=>{
+    for(const build of details)build()
+    skyline(root,m)
+  }}
 }
