@@ -208,9 +208,14 @@ function gate(root,m){
 function inn(root,m,eaves){
   const g=group(root,-4.45,0,-4.5,Math.PI/2)
   box(g,m.dark,0,3.15,-2.64,13.4,6.33,4.41)
+  let porch
   for(let floor=0;floor<2;floor++){
     const y=floor*3.22
-    box(g,m.wood,0,y+.131,-.22,13.52,.26,1.99)
+    const boards=box(g,m.wood,0,y+.131,-.22,13.52,.26,1.99)
+    if(!floor){
+      boards.updateWorldMatrix(true,false)
+      porch=new T.Box3().setFromObject(boards)
+    }
     box(g,m.weather,0,y+3.01,.03,13.65,.26,1.06)
     for(let i=0;i<=6;i++){
       const x=(i-3)*2.2
@@ -253,6 +258,7 @@ function inn(root,m,eaves){
     cylinder(apron,m.slate,x,3.015,1.016,.069,.064,.069,10).rotation.x=Math.PI/2
   }
   roof(group(g,0,0,-2.15),m,6.65,14.26,3.16,1.8)
+  return porch
 }
 function cottage(root,m,side,z,width,y,eaves){
   const g=group(root,side*4.56,0,z,-side*Math.PI/2)
@@ -303,7 +309,7 @@ export function architecture(root,m){
   facadeDetail(m)
   gate(root,m)
   const eaves=[]
-  inn(root,m,eaves)
+  const porch=inn(root,m,eaves)
   cottage(root,m,1,-3.62,14.1,3.58,eaves)
   for(const s of [-1,1]){
     cottage(root,m,s,-14.72,7.92,3.21,eaves)
@@ -343,5 +349,5 @@ export function architecture(root,m){
   for(const y of [.31,2.51,2.83])box(back,m.dark,0,y,.212,2.22,.157,.21)
   for(let j=0;j<2;j++)box(back,m.hewn,0,.055+.11*j,.48-j*.13,2.41-j*.26,.145,.85-.28*j,.035)
   roof(group(back,0,0,-.84),m,3.59,13,2.16,1.41)
-  return eaves
+  return {eaves,porch}
 }

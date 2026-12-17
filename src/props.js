@@ -23,8 +23,8 @@ function createContact(scene){
     o.layers.set(0)
   }
 }
-function woven(p,m,x,z,r=.32,h=.49){
-  const g=group(p,x,.002,z)
+function woven(p,m,x,z,r=.32,h=.49,y=.002){
+  const g=group(p,x,y,z)
   lathe(g,m.dark,0,0,0,[[0,.01],[r*.73,.01],[r*.965,h-.016],[r*.92,h-.017],[r*.65,.044],[0,.044]])
   for(let j=0;j<26;j++){
     const a=j*tau/26
@@ -233,7 +233,7 @@ function drapery(scene,root,m){
   })
   return t=>{flap(t);for(const move of parts)move(t)}
 }
-function roadside(root,m,contact){
+function roadside(root,m,contact,elevation,porch){
   const rack=group(root,3.92,0,-5.29,-Math.PI/2)
   for(const s of [-1,1]){
     box(rack,m.wood,s*.907,.73,0,.081,1.56,.088)
@@ -264,18 +264,29 @@ function roadside(root,m,contact){
     beam(g,m.wood,[-1.15,.644,0],[1.15,.644,0],.103)
     contact(x,z,2.86,1.89)
   }
-  for(let j=0;j<16;j++){
-    const x=(j%2?1:-1)*rnd(3.64,3.9),z=-8.29-Math.floor(j/2)*2.08+rnd(-.38,.34)
-    if(j%5===1)woven(root,m,x,z,.23,.335)
-    else lathe(root,j%3?m.jar:m.bowl,x,-.014,z,[[.105,0],[.163,.03],[.225,.279],[.215,.396],[.149,.494],[.129,.525],[.149,.564],[.125,.58],[.102,.523],[.08,.32]],15)
-    contact(x,z,.84,.71)
+  // Paired offsets down each side of the street, clear of posts, luggage,
+  // tree beds and the timber frames. Keep the same two random draws per item.
+  const bays=[[8.36,8.46],[10.31,10.65],[13.57,12.28],[14.4,15.46],
+    [16.46,16.54],[19.03,18.29],[20.7,20.85],[22.94,22.93]]
+  for(let j=0;j<2*bays.length;j++){
+    const side=j%2,offset=rnd(),z=-bays[Math.floor(j/2)][side]+rnd(-.06,.06)
+    const basket=j%5===1
+    const onDeck=!side && z>porch.min.z+.25 && z<porch.max.z-.25
+    // The widest jar radius is .225 m. Leave the full belly behind the
+    // rounded lip. On the dirt keep even the basket rim clear of the steps.
+    const x=onDeck?porch.max.x-.27-offset*.05:(side?1:-1)*(3.54+offset*.06)
+    const y=onDeck?porch.max.y:elevation(x,z)
+    if(basket)woven(root,m,x,z,.23,.335,y+.007)
+    else lathe(root,j%3?m.jar:m.bowl,x,y,z,[[0,0],[.105,0],[.163,.03],[.225,.279],[.215,.396],[.149,.494],[.129,.525],[.149,.564],[.125,.58],[.102,.523],[.08,.32]],32)
+    if(onDeck)contact(x,z,.53,.55,y+.001)
+    else contact(x,z,.68,.64,.002)
   }
 }
-export function props(scene,root,m,elevation){
+export function props(scene,root,m,elevation,porch){
   const contact=createContact(scene)
   table(root,m,contact)
   const flap=drapery(scene,root,m)
-  roadside(root,m,contact)
+  roadside(root,m,contact,elevation,porch)
   verge(root,m,elevation)
   const burn=fireAndSmoke(scene,root,m,contact)
   return {prepare:burn.prepare,update(t){flap(t);burn.update(t)}}

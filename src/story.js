@@ -59,8 +59,8 @@ function shutter(root,m){
   }
 }
 
-function wineJars(root,m,red){
-  const porch=group(root,-3.981,.259,-5.51,PI/2)
+function wineJars(root,m,red,deck){
+  const porch=group(root,-3.981,deck.max.y,-5.51,PI/2)
   const profile=[[.001,0],[.115,0],[.139,.01],[.139,.026],[.16,.077],[.218,.226],
     [.231,.315],[.228,.373],[.196,.443],[.123,.483],[.108,.519],[.118,.539],[.105,.55],[0,.55]]
   for(const [i,x,z,scale] of [[0,-.448,.035,.76],[1,-.018,-.019,1.08],[2,.432,.045,.83]]){
@@ -282,11 +282,11 @@ function waterTub(root,m,elevation){
   mesh(tub,leaf,m.lichen,-.101,.528,-.128).rotation.y=-.56
 }
 
-export function streetStory(scene,root,m,street){
+export function streetStory(scene,root,m,street,porch){
   const red=fabric(m,0xa83c27)
   const indigo=fabric(m,0x62869a)
   shutter(root,m)
-  wineJars(root,m,red)
+  wineJars(root,m,red,porch)
   packingChest(root,m,indigo,street.elevation)
   splitSack(scene,root,m,street.elevation)
   waterTub(root,m,street.elevation)

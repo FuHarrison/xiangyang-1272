@@ -32,9 +32,9 @@ async function init(){
   const fixed=staticShadows(renderer,scene,sunlight)
   const model=new T.Group()
   const street=ground(scene,m)
-  const eaves=architecture(model,m)
-  const animate=props(scene,model,m,street.elevation)
-  const {updateNotice,noticeEdge}=streetStory(scene,model,m,street)
+  const {eaves,porch}=architecture(model,m)
+  const animate=props(scene,model,m,street.elevation,porch)
+  const {updateNotice,noticeEdge}=streetStory(scene,model,m,street,porch)
   batch(model,fixed)
   const trees=plantTrees(scene,m,street.elevation)
   mirror.uniforms.groundOcclusion={value:groundOcclusion(renderer,scene,street)}
