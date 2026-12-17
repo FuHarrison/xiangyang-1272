@@ -88,10 +88,18 @@ export function ground(scene,m){
     for(const [key,attr] of Object.entries(g.attributes))distant.setAttribute(key,attr)
     distant.setIndex(coarseStrip(row))
     distant.boundingSphere=strip.boundingSphere
-    strips.push({paving,strip,distant,z})
+    const half=D*37.5/NZ
+    const bounds=new T.Box3(new T.Vector3(-W/2,-.15,z-half),new T.Vector3(W/2,.15,z+half))
+    strips.push({paving,strip,distant,z,bounds})
   }
+  const frustum=new T.Frustum(),clip=new T.Matrix4()
   street.updateDetail=camera=>{
-    for(const {paving,strip,distant,z} of strips){
+    camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    street.inView=false
+    for(const {paving,strip,distant,z,bounds} of strips){
+      paving.visible=frustum.intersectsBox(bounds)
+      if(paving.visible)street.inView=true
       const threshold=paving.geometry===strip?12.6:11.4
       paving.geometry=Math.abs(camera.position.z-z)<threshold?strip:distant
     }

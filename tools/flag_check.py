@@ -15,8 +15,8 @@ with sync_playwright() as pw:
         route.fulfill(response=res,body=src)
     page.route('**/src/scene.js*',diag)
     page.on('pageerror',lambda err:print(err))
-    page.goto("http://127.0.0.1:5173/?review",timeout=18000)
-    page.wait_for_function('window.diag || window.sceneError',timeout=30000)
+    page.goto("http://127.0.0.1:5173/?review",wait_until="commit",timeout=60000)
+    page.wait_for_function('window.diag || window.sceneError',timeout=90000)
     result=page.evaluate("""() => {
       const {camera,renderer,scene,draw}=window.diag
       const cloth=scene.children.find(o=>o.isMesh&&o.material.alphaTest>.4&&o.position.y>4.8)

@@ -120,6 +120,10 @@ with sync_playwright() as pw:
         page.wait_for_function("window.review || window.sceneError",timeout=120000)
         assert not page.evaluate("window.sceneError"),page.evaluate("window.sceneError")
         result['loaded']=page.evaluate("window.review.loaded")
+        release='--release' in sys.argv
+        if release:
+            result['readyMs']=page.evaluate('review.readyMs')
+            result['startMetrics']=page.evaluate('review.metrics()')
         if '--audio' in sys.argv:
             page.mouse.click(420,360)
             page.wait_for_function("review.audio().state==='running'")
@@ -158,13 +162,13 @@ with sync_playwright() as pw:
             jobs=[('opening',0),('embers',5),('autumn',15),('shutters',18),('eaves',19)]
         # Warm the shaders, environment and representative cameras before
         # collecting the first timed sample. Do not change simulation time.
-        if any(option in sys.argv for option in ('--budget','--detail','--story','--cinema','--heritage')):
+        if release or any(option in sys.argv for option in ('--budget','--detail','--story','--cinema','--heritage')):
             for target in (0,5,15,0):
                 page.evaluate('i=>window.review.view(i)',target)
                 page.wait_for_timeout(850)
         for name,i in jobs:
             page.evaluate("i=>window.review.view(i)",i)
-            page.wait_for_timeout(1600 if polish else (1150 if isinstance(i,int) and i<6 else 480))
+            page.wait_for_timeout(800 if release else (1600 if polish else (1150 if isinstance(i,int) and i<6 else 480)))
             paired=(i in (15,16,17) and '--nature' in sys.argv) or (i in (12,14) and '--tree' in sys.argv) or (i==0 and '--wind' in sys.argv)
             if i==20 and '--story' in sys.argv and '--wind' in sys.argv:
                 paired=True
@@ -174,7 +178,11 @@ with sync_playwright() as pw:
                 page.wait_for_timeout(1200)
             n=i if isinstance(i,int) else 20
             duration={0:4150,2:4100,3:4100,5:6200,9:4100}.get(n,2250) if polish else (2650 if n<6 else 1250)
-            data=sample(4200 if n>=12 and polish else duration)
+            if release:
+                duration=6200 if n in (0,5,15) else 3100 if n in (3,4,26,30) else 1300
+            data=sample(4200 if n>=12 and polish and not release else duration)
+            if release:
+                data['metrics']=page.evaluate('review.metrics()')
             data['name']=name
             print(data,flush=True)
             result['views'].append(data)
@@ -231,7 +239,7 @@ with sync_playwright() as pw:
                 assert after['state']=='running'
                 for surface in ('stone','mud','water'):
                     assert result['beforeTour']['events'][surface]==after['events'][surface]
-            if '--cinema' in sys.argv or '--heritage' in sys.argv:
+            if release or '--cinema' in sys.argv or '--heritage' in sys.argv:
                 assert result['moving']['maxFocus']>.98
                 assert not any(v['maxFocus'] for v in result['views'])
                 assert page.evaluate('window.review.focus.x')==0
@@ -251,10 +259,23 @@ with sync_playwright() as pw:
             page.keyboard.up('w')
             result['brazierLimit']=page.evaluate('window.review.pose()')
             page.keyboard.press('r')
+        if release:
+            page.locator('#tour').click()
+            page.wait_for_timeout(1250)
+            assert page.evaluate('review.pose().at(-1) && review.focus.x>0')
+            page.mouse.move(550,350)
+            page.mouse.down()
+            page.mouse.move(710,410,steps=3)
+            page.mouse.up()
+            result['takeover']=page.evaluate('[review.pose(),review.focus.toArray()]')
+            assert not result['takeover'][0][-1] and result['takeover'][1][0]==0
+            page.keyboard.press('r')
+            page.wait_for_timeout(300)
+            result['finalMetrics']=page.evaluate('review.metrics()')
         result['endWeather']=page.evaluate("window.review.weather()")
         page.locator('#hide').click()
         result['hidden']=not page.locator('nav').is_visible()
-        if '--cinema' in sys.argv or '--heritage' in sys.argv:
+        if release or '--cinema' in sys.argv or '--heritage' in sys.argv:
             assert not [msg for msg in notes if msg[0]!='warning'],notes
             assert result['hidden'] and all(v['glError']==0 for v in result['views'])
             assert not result.get('moving',{}).get('glError',0)

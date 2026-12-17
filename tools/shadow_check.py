@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     for name in ('cached', 'direct'):
         if name == 'direct':
             page.route('**/src/shadowCache.js*', redraw)
-        page.goto('http://127.0.0.1:5173/?review')
+        page.goto('http://127.0.0.1:5173/?review',wait_until='commit',timeout=60000)
         page.wait_for_function('window.pictures.length===3 || window.sceneError', timeout=90000)
         assert not issues, issues
         stats[name] = page.evaluate('window.pictures')

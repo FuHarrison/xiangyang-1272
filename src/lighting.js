@@ -94,7 +94,9 @@ export function reflections(){
   let lastTime=-2,refreshed=false
   const previous=new T.Vector3(),rotation=new T.Quaternion(),projection=new T.Matrix4()
   return {uniforms,draw(renderer,scene,eye,street,t){
-    eye.updateMatrixWorld()
+    // The ground pass already refreshed the view matrix and checked the
+    // road bounds. Only that surface samples this reflection.
+    if(!street.inView){lastTime=-2;refreshed=false;return}
     // Reproject the most recent world-space reflection between refreshes.
     // Fast pans and large translations refresh immediately to protect the edges.
     // Avoid consecutive full mirror passes after a slow frame. The road's

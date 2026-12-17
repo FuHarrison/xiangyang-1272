@@ -93,6 +93,43 @@ export function patch(nx,ny,fn) {
 }
 // Static model compiler. Reused parts share one instance buffer. Unique shapes
 // (arches, woven fibres, roof surfaces) share material batches instead.
+// Keep one indexed draw per material. Order large opaque batches along
+// the street so each camera can skip out-of-view runs at both ends.
+function staticMesh(parent,parts,material){
+  const total=parts.reduce((n,g)=>n+g.index.count,0)
+  if(total<24000||parts.length<4||material.transparent)
+    return mesh(parent,mergeGeometries(parts),material)
+  for(const part of parts)part.computeBoundingBox()
+  const center=g=>g.boundingBox.min.z+g.boundingBox.max.z
+  parts.sort((a,b)=>center(a)-center(b))
+  const runs=[]
+  let offset=0
+  for(const part of parts){
+    const bin=Math.floor(center(part)/6)
+    if(runs.at(-1)?.bin!==bin)runs.push({bin,start:offset,box:new T.Box3()})
+    const run=runs.at(-1)
+    run.box.union(part.boundingBox)
+    offset+=part.index.count
+    run.end=offset
+  }
+  for(const run of runs)run.box.expandByScalar(.08)
+  const geo=mergeGeometries(parts),object=mesh(parent,geo,material)
+  if(runs.length<2)return object
+  const clip=new T.Matrix4(),frustum=new T.Frustum()
+  object.onBeforeRender=(renderer,scene,camera)=>{
+    clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    frustum.setFromProjectionMatrix(clip.multiply(object.matrixWorld))
+    let first=0,last=runs.length-1
+    while(first<=last&&!frustum.intersectsBox(runs[first].box))first++
+    while(last>=first&&!frustum.intersectsBox(runs[last].box))last--
+    if(first>last)geo.setDrawRange(0,0)
+    else geo.setDrawRange(runs[first].start,runs[last].end-runs[first].start)
+  }
+  // The static shadow bake must always see every caster, even off screen.
+  object.onAfterRender=()=>geo.setDrawRange(0,Infinity)
+  return object
+}
+
 export function batch(source,scene){
   source.updateMatrixWorld(true)
   const byMat=new Map()
@@ -147,11 +184,11 @@ export function batch(source,scene){
       }
     }
     if(fine.length){
-      const trim=mesh(scene,mergeGeometries(fine),m)
+      const trim=staticMesh(scene,fine,m)
       trim.layers.set(1)
       trim.castShadow=false
     }
-    if(singles.length)optimize(mesh(scene,mergeGeometries(singles),m))
+    if(singles.length)optimize(staticMesh(scene,singles,m))
   }
   cache.clear()
 }

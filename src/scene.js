@@ -92,7 +92,16 @@ async function init(){
   }
   draw(performance.now())
   document.getElementById('load').hidden=true
-  if(review)window.review={...guide,loaded,audio:sound.status, surface:street.surface,
+  if(review)window.review={...guide,loaded,audio:sound.status,surface:street.surface,
+    readyMs:Math.round(performance.now()),
+    metrics(){
+      const blade=name=>scene.getObjectByName(name+'-leaves').geometry.index.count/3
+      const paving=street.children.filter(o=>o.name.startsWith('paving-and-earth-'))
+      return {...renderer.info.memory,jsHeap:performance.memory?.usedJSHeapSize,
+        bladeFaces:[blade('elm'),blade('tallow')],
+        roadVisible:paving.filter(o=>o.visible).length,
+        roadNear:paving.filter(o=>Number.isFinite(o.geometry.drawRange.count)).length}
+    },
     weather:()=>({time:wind.time,gust:wind.gust,travel:wind.travel,direction:[wind.x,wind.z],
       focus:guide.focus.toArray(),sun:sunlight.intensity,cloudCover:wind.cloud,
       paperEdge:noticeEdge(),
