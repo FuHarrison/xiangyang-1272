@@ -16,14 +16,19 @@ button:hover,button:focus-visible,button[aria-pressed=true]{background:#f5daac30
 #hint{position:fixed;bottom:37px;left:30px;font-size:13px;letter-spacing:.1em;text-shadow:0 1px 4px #000,0 0 9px #000;transition:opacity 1s;pointer-events:none}
 #load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:20px;background:radial-gradient(ellipse at 50% 90%,#563621,#181613 80%);letter-spacing:.24em}
 #load b{font:32px serif;letter-spacing:.25em}#load small{color:#e6bf8b}
-@media(max-width:760px){#hint{bottom:84px;left:18px}nav{bottom:15px;right:14px}button{padding:9px;font-size:12px;gap:4px}}
+#sound{padding-right:8px}#volume{width:66px;height:18px;margin:0 8px 0 0;accent-color:#ebc992;cursor:pointer}
+#sound[data-playing=true] .off,#sound[data-playing=false] .on{display:none}
+@media(max-width:840px){#hint{bottom:84px;left:18px}nav{bottom:15px;right:14px}button{padding:9px;font-size:12px;gap:4px}}
+@media(max-width:470px){#home span{display:none}#volume{width:52px}nav{right:50%;transform:translateX(50%);white-space:nowrap}#hint{letter-spacing:0;font-size:12px}}
 </style>
 </head><body>
 <main></main>
-<div id="hint" hidden>拖曳環視　·　W A S D 漫遊　·　H 隱藏介面</div>
+<div id="hint" hidden>拖曳環視　·　W A S D 漫遊　·　M 音效　·　H 隱藏介面</div>
 <nav hidden aria-label="漫遊控制">
 <button id="tour" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M6 4v16l14-8z"/></svg><span>電影導覽 · 15 秒</span></button>
-<button id="home" title="回到開場視角（R）"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>回到開場</button>
+<button id="home" title="回到開場視角（R）" aria-label="回到開場"><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg><span>回到開場</span></button>
+<button id="sound" aria-label="開啟音效" data-playing="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12"/><path class="off" d="m16 10 5 5m0-5-5 5"/></svg></button>
+<input id="volume" aria-label="環境音量" type="range" min="0" max="100" value="65">
 <button id="hide" title="隱藏介面（H）" aria-label="隱藏介面"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M9 5Q16 3 22 12l-3 4M5 7l-3 5q7 11 15 6M10 10a3 3 0 0 0 4 4"/></svg></button>
 </nav>
 <button id="restore" aria-label="顯示介面" hidden><svg viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0"/><circle cx="12" cy="12" r="3"/></svg></button>

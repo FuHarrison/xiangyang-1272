@@ -123,9 +123,10 @@ export function controls(camera,canvas,review){
     if(!keys.size)return
     const v=V(Number(keys.has('KeyD'))-Number(keys.has('KeyA')),0,Number(keys.has('KeyS'))-Number(keys.has('KeyW')))
     v.normalize().multiplyScalar(dt*2.35).applyAxisAngle(V(0,1,0),camera.rotation.y)
-    const pos=camera.position
+    const pos=camera.position,{x,z}=pos
     if(free(pos.x+v.x,pos.z))pos.x+=v.x
     if(free(pos.x,pos.z+v.z))pos.z+=v.z
+    return Math.hypot(pos.x-x,pos.z-z)
   }
   return {view,tick,focus,pose:()=>[...camera.position.toArray(),camera.rotation.y,camera.rotation.x,start!==null]}
 }

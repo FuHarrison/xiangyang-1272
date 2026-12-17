@@ -14,6 +14,7 @@ import {ground} from './terrain.js'
 import {architecture} from './architecture.js'
 import {props} from './props.js'
 import {controls} from './controls.js'
+import {soundscape} from './audio.js'
 
 async function init(){
   const query=new URLSearchParams(location.search)
@@ -42,7 +43,8 @@ async function init(){
   mirror.uniforms.groundOcclusion={value:groundOcclusion(renderer,scene,street)}
   const updatePlants=understory(scene,street)
   const nature={landed:0,leafRipples:0,drips:0,flying:0}
-  const water=runoff(scene,street,mirror.uniforms,eaves,nature)
+  const sound=soundscape(camera,street,animate,renderer.domElement)
+  const water=runoff(scene,street,mirror.uniforms,eaves,nature,sound.drip)
   const fall=leafFall(scene,street,trees.sources,water.strike,nature)
   dust(scene,sunlight)
   const guide=controls(camera,renderer.domElement,review)
@@ -68,7 +70,7 @@ async function init(){
   function draw(now){
     const dt=Math.min(.078,(now-last)/1000),t=now/1000
     last=now
-    guide.tick(dt,now)
+    const distance=guide.tick(dt,now)
     wind.update(t)
     updateNotice(camera)
     trees.update(camera)
@@ -76,6 +78,7 @@ async function init(){
     street.updateDetail(camera)
     sunlight.intensity=6.8*wind.light
     animate.update(t)
+    sound.update(distance)
     animate.prepare()
     renderer.info.reset()
     fall(dt)
@@ -89,7 +92,7 @@ async function init(){
   }
   draw(performance.now())
   document.getElementById('load').hidden=true
-  if(review)window.review={...guide,loaded,
+  if(review)window.review={...guide,loaded,audio:sound.status, surface:street.surface,
     weather:()=>({time:wind.time,gust:wind.gust,travel:wind.travel,direction:[wind.x,wind.z],
       focus:guide.focus.toArray(),sun:sunlight.intensity,cloudCover:wind.cloud,
       paperEdge:noticeEdge(),

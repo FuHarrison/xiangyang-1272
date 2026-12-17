@@ -231,7 +231,7 @@ function drapery(scene,root,m){
       if(part!==2)g.computeVertexNormals()
     }
   })
-  return t=>{flap(t);for(const move of parts)move(t)}
+  return {banner,hem:edge(.5,0),update(t){flap(t);for(const move of parts)move(t)}}
 }
 function roadside(root,m,contact,elevation,porch){
   const rack=group(root,3.92,0,-5.29,-Math.PI/2)
@@ -285,9 +285,9 @@ function roadside(root,m,contact,elevation,porch){
 export function props(scene,root,m,elevation,porch){
   const contact=createContact(scene)
   table(root,m,contact)
-  const flap=drapery(scene,root,m)
+  const cloth=drapery(scene,root,m)
   roadside(root,m,contact,elevation,porch)
   verge(root,m,elevation)
   const burn=fireAndSmoke(scene,root,m,contact)
-  return {prepare:burn.prepare,update(t){flap(t);burn.update(t)}}
+  return {prepare:burn.prepare,fire:burn.fire,cloth,update(t){cloth.update(t);burn.update(t)}}
 }

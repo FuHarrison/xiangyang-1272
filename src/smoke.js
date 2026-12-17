@@ -99,5 +99,5 @@ export function fireAndSmoke(scene,root,m,contact){
   const sway=lanterns(scene,m)
   haze(scene,time)
   const burn=brazier(scene,root,m,contact,time)
-  return {prepare:burn.prepare,update(t){time.value=t;sway(t);burn.update(t)}}
+  return {prepare:burn.prepare,fire:burn.fire,update(t){time.value=t;sway(t);burn.update(t)}}
 }

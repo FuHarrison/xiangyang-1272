@@ -108,6 +108,8 @@ export function ground(scene,m){
   const seamValue=i=>seam[i]
   street.seam=(x,z)=>interpolate(x,z,seamValue)>.44
   street.pooled=(x,z)=>interpolate(x,z,water)>.001
+  const shoulder=i=>g.attributes.terrain.getY(i)
+  street.surface=(x,z)=>interpolate(x,z,shoulder)>.5?'mud':street.pooled(x,z)?'water':'stone'
   return street
 }
 

@@ -5,7 +5,7 @@ import {chipped} from './terrain.js'
 import {animateTree} from './treeWind.js'
 
 export const elmSite={x:-3.49,z:-26.36,clearance:.63}
-const tallowSite={x:3.49,z:-21.94}
+export const tallowSite={x:3.49,z:-21.94}
 // The tallow grows out from under the eaves toward the light. The long
 // lateral fork is deliberately sparse to leave the gate silhouette open.
 const tallowLimbs=[

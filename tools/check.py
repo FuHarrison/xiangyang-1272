@@ -120,6 +120,10 @@ with sync_playwright() as pw:
         page.wait_for_function("window.review || window.sceneError",timeout=120000)
         assert not page.evaluate("window.sceneError"),page.evaluate("window.sceneError")
         result['loaded']=page.evaluate("window.review.loaded")
+        if '--audio' in sys.argv:
+            page.mouse.click(420,360)
+            page.wait_for_function("review.audio().state==='running'")
+            result['audioStart']=page.evaluate("review.audio()")
         all_views=["opening","inn","brazier","gate","street","embers","rear-east","rear-west","flag","sun","alley","tea"]+['elm','roots','leaves']
         all_views+=['autumn','drips','tallow','shutters','eaves']
         all_views+=['notice','shop','luggage','coins','wine','water']
@@ -213,6 +217,8 @@ with sync_playwright() as pw:
         result['dragged']=page.evaluate('window.review.pose()')
         page.locator('#home').click()
         result['reset']=page.evaluate('window.review.pose()')
+        if '--audio' in sys.argv:
+            result['beforeTour']=page.evaluate('review.audio()')
         page.locator('#tour').click()
         page.wait_for_timeout(80)
         result['tour']=page.evaluate('window.review.pose()')
@@ -220,6 +226,11 @@ with sync_playwright() as pw:
             result['moving']=sample(14900)
             page.wait_for_timeout(420)
             result['tourEnd']=page.evaluate('window.review.pose()')
+            if '--audio' in sys.argv:
+                after=result['afterTour']=page.evaluate('review.audio()')
+                assert after['state']=='running'
+                for surface in ('stone','mud','water'):
+                    assert result['beforeTour']['events'][surface]==after['events'][surface]
             if '--cinema' in sys.argv or '--heritage' in sys.argv:
                 assert result['moving']['maxFocus']>.98
                 assert not any(v['maxFocus'] for v in result['views'])

@@ -249,7 +249,7 @@ export function brazier(scene,root,m,contact,time){
   const fire=new T.PointLight(0xff651d,4.12,5.5,1.78)
   fire.position.set(2.49,1.22,-3.86)
   scene.add(fire)
-  return {prepare,update(t){
+  return {prepare,fire,update(t){
     const flicker=.081*flickerNoise(5.2*t)+.043*flickerNoise(12.6*t+24)
       +.025*flickerNoise(20.5*t-57)+.032*(wind.gust-.5)
     pulse.value=1+flicker

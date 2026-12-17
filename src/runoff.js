@@ -75,7 +75,7 @@ function impactField(uniforms,outlets){
   return {strike,render}
 }
 
-export function runoff(scene,street,uniforms,outlets,stats){
+export function runoff(scene,street,uniforms,outlets,stats,onImpact){
   const field=impactField(uniforms,outlets)
   const random=randomSequence(0x45a6c9)
   const streams=outlets.map((p,i)=>({p,age:-random(0,3),index:i,drift:0,burst:0}))
@@ -122,6 +122,7 @@ export function runoff(scene,street,uniforms,outlets,stats){
         s.z=p.z+wind.z*s.drift*s.burst**2
         field.strike(s.x,s.z,random(.79,1.17),t-s.burst-dt)
         stats.drips++
+        onImpact(s.x,ground,s.z)
         if(index===0)stats.dripTime=wind.time
       }
       const age=t-s.burst
